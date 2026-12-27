@@ -49,7 +49,7 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 文件 | `双卡5G开关-v1.6.9-release.apk` |
+| 文件 | `Shizuku-Next-5G-v1.6.9-release.apk` |
 | 大小 | 1,545,869 字节（约 1.5 MB） |
 | 架构 | arm64-v8a |
 | 系统 | Android 11+（minSdk 30 / targetSdk 37） |
@@ -59,7 +59,7 @@
 | SHA-256 | `f78af5d3d852807d07cb5cc2f6181c74059a96afedbc2f4d60c9ac9dd8f49c75` |
 
 ```bash
-adb install -r 双卡5G开关-v1.6.9-release.apk
+adb install -r Shizuku-Next-5G-v1.6.9-release.apk
 ```
 
 > 安装后无桌面图标：长按控制中心「5G开关」磁贴进入面板，或 `adb shell am start -n com.tool.dualsim5g/com.ysy.fivegswitch.ui.MainActivity`。

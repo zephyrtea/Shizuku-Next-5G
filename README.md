@@ -118,7 +118,7 @@
 从 Releases 下载最新 APK（当前版本 `v1.6.9`）后直接安装，或使用 ADB：
 
 ```bash
-adb install -r 双卡5G开关-v1.6.9-release.apk
+adb install -r Shizuku-Next-5G-v1.6.9-release.apk
 ```
 
 应用**没有桌面图标**，安装后不会在桌面生成入口，也不会显示通知。
