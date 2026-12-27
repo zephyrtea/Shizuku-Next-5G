@@ -2,7 +2,7 @@
 
 **基于 Shizuku 的 Android 双卡 5G 独立开关** —— 免 root、无桌面图标、无通知，在面板或快捷设置磁贴里分别控制两张 SIM 卡的 5G。
 
-`Android 11+` · `Kotlin / Jetpack Compose` · `Shizuku` · `v1.6.9`
+`Android 11+` · `Kotlin / Jetpack Compose` · `Shizuku` · `v1.7.0`
 
 ---
 
@@ -28,7 +28,7 @@
 2. 开启「同时对齐 AOSP 位图」时，再写入该卡对应的网络制式掩码（NR 位为第 19 位 `0x80000`，`0xDFBFF` 为开、`0x5FBFF` 为关）；
 3. 写后轮询回读校验，结果与目标不一致时自动回滚位图与源头键；写入过程中可随时中止并回滚。
 
-应用全程离线运行：不申请网络权限、不联网、不收集或上传任何个人信息，也不显示常驻通知。
+应用默认不联网、不轮询、不收集或上传任何个人信息，也不显示常驻通知。仅在用户主动点击「设置 → 检查更新」时访问 GitHub API（`api.github.com`）读取最新版本号与更新日志；用户确认「下载并安装」后，从 GitHub Release 下载安装包到应用私有缓存并交给系统安装器安装（不会自动检查、自动下载或自动安装）。「问题反馈」仅通过系统浏览器打开 GitHub Issues 新建页，诊断信息只预填在网页编辑框中，是否提交由你决定。
 
 ---
 
@@ -86,7 +86,9 @@
 - **背景隐藏**：开启后不在最近任务中显示本应用（后台服务保留）
 - **电池优化入口**：设置页一键跳转系统电池优化
 - **关于与反馈**：机型、磁贴名、版本、运行环境、隐私协议、开源许可、反馈模板（含诊断信息）
-- **干净权限**：无 `INTERNET`、无通知权限、无前台服务、无 root 相关代码
+- **检查更新**（v1.7.0）：点击后读取 GitHub Release 最新版本并与本地版本比较；有新版本时弹出底部「更新日志」弹窗（版本号、日期、更新日志），可「取消」或「下载并安装」；下载时在底部弹窗内显示进度条（可取消），下载完成并校验后自动调起系统安装器；无新版本、网络异常、HTTP 异常均有对应提示
+- **问题反馈**（v1.7.0）：点击后生成带预置模板的 GitHub Issues 新建链接并用系统浏览器打开，自动带入设备型号、Android 版本、Shizuku 状态、SIM 卡槽信息与 App 版本
+- **权限**：无通知权限、无前台服务、无 root 相关代码；`INTERNET` 仅用于「检查更新」访问 GitHub API 与下载更新包，`REQUEST_INSTALL_PACKAGES` 仅用于调起系统安装器安装已下载的更新包（应用不执行静默安装）
 
 ---
 
@@ -98,10 +100,10 @@
 | 设备架构 | arm64-v8a |
 | Shizuku | 已安装并运行 Shizuku 服务，且已授权本应用（应用包名 `com.tool.dualsim5g`） |
 | 系统 | 小米 / 红米 MIUI、HyperOS 优先适配；其他品牌 ROM 可尝试，不保证全部写入层可用 |
-| 权限 | 电话权限（`READ_PHONE_STATE`，读取 SIM / subId，按需申请）；`WRITE_SECURE_SETTINGS` 由应用通过 Shizuku 自动申请（可在设置页手动重新申请） |
+| 权限 | 电话权限（`READ_PHONE_STATE`，读取 SIM / subId，按需申请）；`WRITE_SECURE_SETTINGS` 由应用通过 Shizuku 自动申请（可在设置页手动重新申请）；`INTERNET`（检查更新时访问 GitHub API 与下载更新包）；`REQUEST_INSTALL_PACKAGES`（调起系统安装器安装更新包） |
 | 5G 开关 | 部分机型需在拨号盘输入 `*#*#54638#*#*` 打开系统 5G 开关入口 |
 
-> 本应用不需要 root，也不使用网络。所有读写均在本机通过 Shizuku 完成。
+> 本应用不需要 root；除主动点击「检查更新 / 问题反馈」外不会访问网络，所有读写均在本机通过 Shizuku 完成。
 
 ---
 
@@ -115,10 +117,10 @@
 
 ### 2. 安装应用
 
-从 Releases 下载最新 APK（当前版本 `v1.6.9`）后直接安装，或使用 ADB：
+从 Releases 下载最新 APK（当前版本 `v1.7.0`）后直接安装，或使用 ADB：
 
 ```bash
-adb install -r Shizuku-Next-5G-v1.6.9-release.apk
+adb install -r Shizuku-Next-5G-v1.7.0-release.apk
 ```
 
 应用**没有桌面图标**，安装后不会在桌面生成入口，也不会显示通知。
@@ -161,6 +163,8 @@ adb shell am start -n com.tool.dualsim5g/com.ysy.fivegswitch.ui.MainActivity
 - 遇到失败时，先到「日志」页查看运行日志与切换历史。
 - 不知道错误含义时，打开「设置 → 错误码速查」对照写入错误码、后端返回码与磁贴提示。
 - 需要反馈时，「日志」页可生成诊断报告并复制/导出；「诊断报告 → 复制精简判定」适合直接贴进 Issue。
+- **问题反馈**：设置 → 问题反馈，自动生成带诊断信息的 GitHub Issues 新建链接并在系统浏览器打开，可编辑后再提交。
+- **检查更新**：设置 → 检查更新，读取 GitHub Release 最新版本；有新版本时在底部「更新日志」弹窗查看更新内容，点「下载并安装」在应用内下载并在完成后调起系统安装器（小米设备首次安装需按系统提示允许「安装未知应用」）。
 
 ---
 
@@ -168,8 +172,8 @@ adb shell am start -n com.tool.dualsim5g/com.ysy.fivegswitch.ui.MainActivity
 
 ### 权限与安全
 
-- 应用仅申请以下权限：电话（读取 SIM 与 `subId`）、网络状态（离线提示）、开机广播（开机后刷新磁贴）、Shizuku 授权、`WRITE_SECURE_SETTINGS`（受保护权限，只能由 ADB / Shizuku 授予，应用首次写入时自动申请）。
-- **不申请**网络权限、通知权限、前台服务，不包含统计、广告或第三方 SDK。
+- 应用仅申请以下权限：电话（读取 SIM 与 `subId`）、网络状态（离线提示）、`INTERNET`（仅主动检查更新与下载更新包）、`REQUEST_INSTALL_PACKAGES`（仅调起系统安装器安装已下载的更新包，不静默安装）、开机广播（开机后刷新磁贴）、Shizuku 授权、`WRITE_SECURE_SETTINGS`（受保护权限，只能由 ADB / Shizuku 授予，应用首次写入时自动申请）。
+- **不申请**通知权限、前台服务，不包含统计、广告或第三方 SDK；默认不联网，不做后台轮询或自动更新。
 - 授予 Shizuku 权限等同授予 ADB / shell 能力，请只在信任的设备上使用，并注意不要将 Shizuku 暴露给来源不明的应用。
 
 ### 机型适配
@@ -208,6 +212,13 @@ keyPassword=你的key密码
 
 3. 使用 Gradle 9.3.1 与 JDK 17 执行 `gradle assembleRelease` 构建（仓库未附带 gradle-wrapper.jar）。缺失配置时构建会给出明确提示，不会使用任何内置明文密码。
 
+### 包体积优化（v1.7.0）
+
+- release 开启 R8 代码压缩混淆 + 资源压缩（`isMinifyEnabled = true`、`isShrinkResources = true`、`android.r8.optimizedResourceShrinking = true`）与 dex 重新压缩。
+- 通过 `-assumenosideeffects` 移除 `android.util.Log` 调试调用（不改变任何功能行为）。
+- 应用内 10 个 PNG 图标（五档密度 × 应用图标 / 磁贴图标）无损转为 WebP：35,551 字节 → 14,032 字节（-60.5%），逐像素校验一致，APK 内已无 PNG。
+- 未做任何有功能风险的手工剔除：Compose / miuix / lucide 等 UI 框架、Datastore 偏好存储、Shizuku API / AIDL、baseline profile 等仍保留（详见 Release 说明）。
+
 ---
 
 ## 反馈方式
@@ -238,6 +249,6 @@ Issue 标题建议格式：
 - 本项目为个人学习与技术研究项目，与 Shizuku、小米、红米、Google 等公司或组织无任何关联，非官方工具。
 - 修改系统设置及授予 Shizuku / shell 权限存在风险；不同机型、ROM、系统版本的行为可能不同，请自行评估并承担使用风险。
 - 因使用本工具导致的设置异常、网络问题、数据丢失或其他任何直接或间接损失，均由使用者自行承担。
-- 本应用不联网、不收集、不存储、不上传任何个人信息；所有数据仅保存在本机或由你主动导出的文件中。
+- 本应用默认不联网、不收集、不存储、不上传任何个人信息；所有数据仅保存在本机或由你主动导出的文件中。仅在你主动使用「检查更新 / 问题反馈」时才会访问 GitHub。
 - 请遵守你所在地区的法律法规及设备厂商的用户协议，不得将本工具用于任何非法用途。
 - 本软件按「现状」（AS IS）提供，不附带任何明示或暗示的担保；作者保留随时修改、暂停或停止维护的权利。

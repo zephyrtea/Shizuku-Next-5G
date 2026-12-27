@@ -1,6 +1,8 @@
 package com.ysy.fivegswitch.ui
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,8 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +41,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.composables.icons.lucide.Sun
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.BookOpen
@@ -46,6 +54,7 @@ import com.composables.icons.lucide.Hash
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Layers
 import com.composables.icons.lucide.MessageCircle
+import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.ShieldCheck
 import com.composables.icons.lucide.Tag
 import com.composables.icons.lucide.ToggleLeft
@@ -54,7 +63,17 @@ import com.ysy.fivegswitch.Prefs
 import com.ysy.fivegswitch.R
 import com.ysy.fivegswitch.data.AuthState
 import com.ysy.fivegswitch.data.UiState
+import com.ysy.fivegswitch.data.UpdateChecker
+import com.ysy.fivegswitch.data.UpdateDownloader
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,6 +101,25 @@ fun SettingsTab(
     val defaultTile = stringResource(R.string.tile_default_label)
     val tileName = state.tileLabel.ifEmpty { defaultTile }
     val buildTime = remember { buildTimeOf(ctx) }
+    val scope = rememberCoroutineScope()
+    // 检查更新：进行中防重入；有新版时先弹「更新日志」底部弹窗，确认后切换为下载进度弹窗
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateAvailable by remember { mutableStateOf<UpdateChecker.Result.Newer?>(null) }
+    var downloadInfo by remember { mutableStateOf<UpdateChecker.Result.Newer?>(null) }
+    // 下载进度：0..1；总大小未知时为 null（进度条走不确定动画）
+    var downloadProgress by remember { mutableStateOf<Float?>(0f) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+    // 当前下载连接（取消时主动断开，避免阻塞在网络读取上）
+    val updateConn = remember { arrayOfNulls<HttpURLConnection>(1) }
+    DisposableEffect(Unit) {
+        onDispose {
+            downloadJob?.cancel()
+            try { updateConn[0]?.disconnect() } catch (_: Throwable) {}
+            updateConn[0] = null
+        }
+    }
+    // 问题反馈：后台整理诊断信息并生成 Issues 链接，防止重复点击
+    var feedbackPreparing by remember { mutableStateOf(false) }
     val footerLine1 = stringResource(R.string.footer_line1, BuildConfig.VERSION_NAME, buildTime)
     // 页脚第二行按真实运行环境动态生成（不再写死 Shizuku v13 / Android 17）
     val footerLine2 = run {
@@ -417,10 +455,144 @@ fun SettingsTab(
         SectionTitle(stringResource(R.string.group_about))
         CardBox {
             ArrowRow(
+                title = stringResource(R.string.check_update_title),
+                summary = if (checkingUpdate) stringResource(R.string.check_update_checking)
+                else stringResource(R.string.check_update_summary, BuildConfig.VERSION_NAME),
+                iconVector = Lucide.RefreshCw,
+                onClick = {
+                    if (!checkingUpdate) {
+                        checkingUpdate = true
+                        scope.launch {
+                            val result = try {
+                                withContext(Dispatchers.IO) { UpdateChecker.checkLatest(BuildConfig.VERSION_NAME) }
+                            } catch (_: Throwable) {
+                                UpdateChecker.Result.NetworkError("网络异常，请稍后重试")
+                            }
+                            checkingUpdate = false
+                            when (result) {
+                                is UpdateChecker.Result.Newer -> updateAvailable = result
+                                is UpdateChecker.Result.Latest ->
+                                    vm.toastSuccess(ctx.getString(R.string.check_update_latest, result.currentVersion))
+                                is UpdateChecker.Result.NetworkError ->
+                                    vm.toastError(ctx.getString(R.string.check_update_network_error, result.reason))
+                                is UpdateChecker.Result.HttpError ->
+                                    vm.toastError(ctx.getString(R.string.check_update_http_error, result.code))
+                                is UpdateChecker.Result.ParseError ->
+                                    vm.toastError(ctx.getString(R.string.check_update_parse_error))
+                            }
+                        }
+                    }
+                }
+            )
+            ThinDivider()
+            ArrowRow(
+                title = stringResource(R.string.feedback_title),
+                summary = if (feedbackPreparing) stringResource(R.string.feedback_preparing)
+                else stringResource(R.string.feedback_summary),
+                iconVector = Lucide.MessageCircle,
+                onClick = {
+                    if (!feedbackPreparing) {
+                        feedbackPreparing = true
+                        scope.launch {
+                            val url = try { vm.buildIssueUrlOffMain() } catch (_: Throwable) { null }
+                            feedbackPreparing = false
+                            if (url == null) {
+                                vm.toastError(ctx.getString(R.string.feedback_build_failed))
+                            } else if (openInBrowser(ctx, url)) {
+                                vm.toast(ctx.getString(R.string.feedback_opening))
+                            } else {
+                                vm.toastError(ctx.getString(R.string.link_open_failed))
+                            }
+                        }
+                    }
+                }
+            )
+            ThinDivider()
+            ArrowRow(
                 title = stringResource(R.string.set_about),
                 summary = stringResource(R.string.set_about_summary),
                 iconVector = Lucide.Info,
                 onClick = onOpenAbout
+            )
+        }
+
+        // 发现新版本：底部「更新日志」弹窗；点「下载并安装」后切换为「正在下载」进度弹窗，完成后调起系统安装器
+        updateAvailable?.let { info ->
+            UpdateLogSheet(
+                info = info,
+                onCancel = { updateAvailable = null },
+                onInstall = {
+                    updateAvailable = null
+                    if (info.apkUrl.isBlank()) {
+                        vm.toastError(ctx.getString(R.string.update_no_apk))
+                    } else {
+                        downloadInfo = info
+                        downloadProgress = 0f
+                        downloadJob?.cancel()
+                        val apkName = info.apkName.ifBlank { "shizuku-next-5g-update.apk" }
+                            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                        val dest = File(File(ctx.cacheDir, "update"), apkName)
+                        downloadJob = scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    UpdateDownloader.download(
+                                        url = info.apkUrl,
+                                        dest = dest,
+                                        expectedSize = info.apkSize,
+                                        onConnection = { updateConn[0] = it }
+                                    ) { done, total ->
+                                        val frac = if (total > 0L) (done.toFloat() / total).coerceIn(0f, 1f) else null
+                                        withContext(Dispatchers.Main) { downloadProgress = frac }
+                                    }
+                                }
+                                // 校验下载结果确为本应用的有效安装包，避免把错误内容交给系统安装器
+                                val valid = withContext(Dispatchers.IO) {
+                                    val archive = ctx.packageManager.getPackageArchiveInfo(dest.absolutePath, 0)
+                                    archive?.packageName == ctx.packageName && dest.length() > 0L
+                                }
+                                if (!valid) {
+                                    dest.delete()
+                                    downloadInfo = null
+                                    vm.toastError(ctx.getString(R.string.update_apk_invalid))
+                                    return@launch
+                                }
+                                downloadInfo = null
+                                vm.toast(ctx.getString(R.string.update_download_done_toast))
+                                if (!installDownloadedApk(ctx, dest)) {
+                                    vm.toastError(ctx.getString(R.string.update_install_failed))
+                                }
+                            } catch (ce: CancellationException) {
+                                // 用户取消：半成品由下载器清理，不弹错误提示
+                                throw ce
+                            } catch (e: UpdateDownloader.DownloadException) {
+                                currentCoroutineContext().ensureActive()
+                                downloadInfo = null
+                                vm.toastError(ctx.getString(R.string.update_download_failed, e.reason))
+                            } catch (e: Throwable) {
+                                currentCoroutineContext().ensureActive()
+                                downloadInfo = null
+                                vm.toastError(ctx.getString(R.string.update_download_failed, "网络异常，请稍后重试"))
+                            } finally {
+                                updateConn[0] = null
+                                downloadJob = null
+                            }
+                        }
+                    }
+                }
+            )
+        }
+        // 下载进度弹窗：取消即中断下载并清理缓存中的半成品
+        downloadInfo?.let { info ->
+            UpdateDownloadSheet(
+                version = info.latestVersion,
+                progress = downloadProgress,
+                onCancel = {
+                    downloadJob?.cancel()
+                    downloadJob = null
+                    try { updateConn[0]?.disconnect() } catch (_: Throwable) {}
+                    updateConn[0] = null
+                    downloadInfo = null
+                }
             )
         }
 
@@ -640,4 +812,14 @@ private fun tilePreview(state: UiState): TilePreview {
         else -> stringResource(R.string.tile_state_off)
     }
     return TilePreview(subtitle, onList.isNotEmpty())
+}
+
+/** 通过系统浏览器打开外部链接（仅「问题反馈」使用），失败返回 false */
+private fun openInBrowser(ctx: Context, url: String): Boolean = try {
+    ctx.startActivity(
+        Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+    true
+} catch (_: Throwable) {
+    false
 }

@@ -14,11 +14,13 @@ import com.ysy.fivegswitch.data.AuthState
 import com.ysy.fivegswitch.data.DesyncInfo
 import com.ysy.fivegswitch.data.DiagReporter
 import com.ysy.fivegswitch.data.DualSimRepository
+import com.ysy.fivegswitch.data.Feedback
 import com.ysy.fivegswitch.data.HistoryStore
 import com.ysy.fivegswitch.data.LogBus
 import com.ysy.fivegswitch.data.MasterState
 import com.ysy.fivegswitch.data.SlotUi
 import com.ysy.fivegswitch.data.UiState
+import com.ysy.fivegswitch.data.UpdateChecker
 import com.ysy.fivegswitch.data.WriteGate
 import com.ysy.fivegswitch.data.WritingProgress
 import com.ysy.fivegswitch.fiveg.FiveG
@@ -844,6 +846,15 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
         buildString {
             append("现象：\n步骤：\n期望：\n实际：\n\n--- 诊断信息 ---\n")
             append(buildDiagnosticsReport().text)
+        }
+    }
+
+    /** 问题反馈：生成带预置模板 + 诊断信息的 GitHub Issues 新建页链接（不自动提交，失败返回 null） */
+    suspend fun buildIssueUrlOffMain(): String? = withContext(Dispatchers.IO) {
+        try {
+            UpdateChecker.newIssueUrl(Feedback.issueTitle(), Feedback.issueBody(_ui.value))
+        } catch (_: Throwable) {
+            null
         }
     }
 
