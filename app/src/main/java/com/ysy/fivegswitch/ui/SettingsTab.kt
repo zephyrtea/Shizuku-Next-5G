@@ -1,0 +1,643 @@
+package com.ysy.fivegswitch.ui
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.Sun
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.BookOpen
+import com.composables.icons.lucide.ChevronLeft
+import com.composables.icons.lucide.Compass
+import com.composables.icons.lucide.EyeOff
+import com.composables.icons.lucide.FileClock
+import com.composables.icons.lucide.Hash
+import com.composables.icons.lucide.Info
+import com.composables.icons.lucide.Layers
+import com.composables.icons.lucide.MessageCircle
+import com.composables.icons.lucide.ShieldCheck
+import com.composables.icons.lucide.Tag
+import com.composables.icons.lucide.ToggleLeft
+import com.ysy.fivegswitch.BuildConfig
+import com.ysy.fivegswitch.Prefs
+import com.ysy.fivegswitch.R
+import com.ysy.fivegswitch.data.AuthState
+import com.ysy.fivegswitch.data.UiState
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** 当前安装包构建时间（yyyyMMdd），设置页页脚与关于页共用 */
+private fun buildTimeOf(ctx: Context): String = try {
+    val p = ctx.packageManager.getApplicationInfo(ctx.packageName, 0)
+    val file = java.io.File(p.sourceDir)
+    SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date(file.lastModified()))
+} catch (_: Throwable) { "20261224" }
+
+@Composable
+fun SettingsTab(
+    state: UiState,
+    vm: PanelViewModel,
+    onRenameTile: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onOpenGuide: (Int) -> Unit,
+    onOpenAbout: () -> Unit,
+    onReplayOnboarding: () -> Unit
+) {
+    val t = LocalTokens.current
+    val ctx = LocalContext.current
+    val copiedMsg = stringResource(R.string.copied)
+    val defaultTile = stringResource(R.string.tile_default_label)
+    val tileName = state.tileLabel.ifEmpty { defaultTile }
+    val buildTime = remember { buildTimeOf(ctx) }
+    val footerLine1 = stringResource(R.string.footer_line1, BuildConfig.VERSION_NAME, buildTime)
+    // 页脚第二行按真实运行环境动态生成（不再写死 Shizuku v13 / Android 17）
+    val footerLine2 = run {
+        val sh = when {
+            state.shizukuVersion > 0 -> "Shizuku v${state.shizukuVersion}（已运行）"
+            state.shizukuInstalled -> "Shizuku 未运行"
+            else -> "Shizuku 未安装"
+        }
+        val writeMode = if (state.forceAllLayers) "全部写入层" else "AOSP 位图"
+        val align = if (state.alignMask) " + 对齐位图" else ""
+        "$sh · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) · $writeMode$align"
+    }
+    val grantSummary = run {
+        if (state.writeDirect) {
+            if (state.grantMsg.isNotBlank() && state.grantLastAt > 0) stringResource(R.string.write_perm_summary_direct_last, state.grantMsg)
+            else stringResource(R.string.write_perm_summary_direct)
+        } else if (state.grantLastAt > 0) {
+            val time = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(state.grantLastAt))
+            val tail = if (state.grantCooldownRemainMs > 0) {
+                stringResource(
+                    R.string.write_perm_cooldown_fmt,
+                    state.grantCooldownRemainMs / 3600000L,
+                    (state.grantCooldownRemainMs % 3600000L) / 60000L
+                )
+            } else stringResource(R.string.write_perm_can_retry)
+            stringResource(
+                R.string.write_perm_summary_shell_attempted,
+                time,
+                stringResource(if (state.grantLastOk) R.string.write_perm_ok else R.string.write_perm_fail),
+                tail
+            )
+        } else stringResource(R.string.write_perm_summary_shell_none)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(Dim.cardGap)) {
+        // 外观
+        SectionTitle(stringResource(R.string.set_appearance))
+        CardBox {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                val items = listOf(
+                    Prefs.THEME_FOLLOW to stringResource(R.string.theme_follow),
+                    Prefs.THEME_LIGHT to stringResource(R.string.theme_light),
+                    Prefs.THEME_DARK to stringResource(R.string.theme_dark)
+                )
+                items.forEach { (mode, label) ->
+                    val sel = state.themeMode == mode
+                    val src = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(Dim.btnHeight)
+                            .pressScale(src)
+                            .clip(RoundedCornerShape(Dim.btnRadius))
+                            .background(if (sel) t.btnPrimary else t.btnBg)
+                            .miuixClickable(role = Role.Tab, radius = Dim.btnRadius, interactionSource = src) {
+                            vm.setTheme(mode)
+                            vm.toast(ctx.getString(R.string.theme_changed_fmt, label))
+                        },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            label,
+                            color = if (sel) Color.White else t.text2,
+                            style = AppText.label,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.set_theme_desc), color = t.text3, style = AppText.desc)
+        }
+
+        // 磁贴与写入（release 包不显示故障注入块）
+        SectionTitle(stringResource(R.string.set_write))
+        CardBox {
+            ArrowRow(
+                title = stringResource(R.string.write_perm_title),
+                summary = grantSummary,
+                iconVector = Lucide.ShieldCheck,
+                onClick = { vm.regrantWritePerm() }
+            )
+            ThinDivider()
+            ArrowRow(
+                title = stringResource(R.string.tile_name_title),
+                summary = tileName,
+                iconVector = Lucide.Tag,
+                onClick = onRenameTile
+            )
+            ThinDivider()
+            // 磁贴点击方式：按配置 / 总开关 / 仅卡 1 / 仅卡 2
+            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                Text(
+                    stringResource(R.string.tile_mode_title),
+                    color = t.text,
+                    style = AppText.body,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    stringResource(R.string.tile_mode_desc),
+                    color = t.text3,
+                    style = AppText.desc
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val modes = listOf(
+                        Prefs.TILE_MODE_CONFIG to stringResource(R.string.tile_mode_config_short),
+                        Prefs.TILE_MODE_MASTER to stringResource(R.string.tile_mode_master_short),
+                        Prefs.TILE_MODE_SLOT0 to stringResource(R.string.tile_mode_slot0_short),
+                        Prefs.TILE_MODE_SLOT1 to stringResource(R.string.tile_mode_slot1_short)
+                    )
+                    modes.forEach { (mode, label) ->
+                        val sel = state.tileMode == mode
+                        val src = remember(mode) { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(32.dp)
+                                .pressScale(src)
+                                .clip(RoundedCornerShape(Dim.smallRadius))
+                                .background(if (sel) t.tagBg else t.btnBg)
+                                .miuixClickable(role = Role.Tab, radius = Dim.smallRadius, interactionSource = src) {
+                                    vm.setTileMode(mode)
+                                    vm.toast(ctx.getString(R.string.tile_mode_saved))
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                label,
+                                color = if (sel) t.tagFg else t.text2,
+                                style = AppText.label,
+                                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+            ThinDivider()
+            SwitchRow(
+                checked = state.forceAllLayers,
+                title = stringResource(R.string.force_all_layers),
+                desc = stringResource(R.string.force_all_desc),
+                onToggle = { vm.setForceAll(it) },
+                iconVector = Lucide.Layers
+            )
+            ThinDivider()
+            SwitchRow(
+                checked = state.alignMask,
+                title = stringResource(R.string.align_mask_title),
+                desc = stringResource(R.string.align_mask_desc),
+                onToggle = { vm.setAlignMask(it) },
+                iconVector = Lucide.ToggleLeft
+            )
+            ThinDivider()
+            SwitchRow(
+                checked = state.globalLog,
+                title = stringResource(R.string.global_log),
+                desc = stringResource(R.string.global_log_desc),
+                onToggle = { vm.setGlobalLog(it) },
+                iconVector = Lucide.FileClock
+            )
+            ThinDivider()
+            SwitchRow(
+                checked = state.hideBackground,
+                title = stringResource(R.string.hide_background),
+                desc = stringResource(R.string.hide_background_desc),
+                onToggle = { vm.setHideBackground(it) },
+                iconVector = Lucide.EyeOff
+            )
+            if (BuildConfig.DEBUG) {
+                ThinDivider()
+                Spacer(Modifier.height(4.dp))
+                SwitchRow(
+                    checked = state.injectFail,
+                    title = stringResource(R.string.inject_fail),
+                    desc = stringResource(R.string.inject_hint),
+                    onToggle = {
+                        vm.setInjectFail(it)
+                        vm.toast(if (it) "已开启模拟写入失败（下次写入触发一次）" else "已关闭模拟写入失败")
+                    }
+                )
+                val codes = listOf(255, 3, 4, 1, -1)
+                val codeDescs = listOf("shell 权限被拒绝", "回读不一致", "切换被占用 / 已中止", "参数错误", "未授权 / 服务断开")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    codes.forEach { code ->
+                        val sel = state.injectCode == code
+                        val src = remember(code) { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(32.dp)
+                                .pressScale(src)
+                                .clip(RoundedCornerShape(Dim.smallRadius))
+                                .background(if (sel) t.tagBg else t.btnBg)
+                                .miuixClickable(radius = Dim.smallRadius, interactionSource = src) {
+                                    vm.setInjectCode(code)
+                                    vm.toast("已选择错误码 $code")
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                code.toString(),
+                                color = if (sel) t.tagFg else t.text2,
+                                style = AppText.label,
+                                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    stringResource(
+                        R.string.inject_current,
+                        state.injectCode,
+                        codeDescs[codes.indexOf(state.injectCode).coerceAtLeast(0)]
+                    ),
+                    color = t.tagFg,
+                    style = AppText.caption
+                )
+            }
+        }
+
+        // 磁贴外观预览：与 NrTileService 渲染规则一致（标题 / 副标题 / 激活态）
+        CardBox {
+            Text(
+                stringResource(R.string.tile_preview_title),
+                color = t.text,
+                style = AppText.body,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                stringResource(R.string.tile_preview_desc),
+                color = t.text3,
+                style = AppText.desc
+            )
+            Spacer(Modifier.height(10.dp))
+            val preview = tilePreview(state)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(if (preview.active) t.primary else t.btnBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "5G",
+                        color = if (preview.active) Color.White else t.text2,
+                        style = AppText.label,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        tileName,
+                        color = t.text,
+                        style = AppText.body,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        preview.subtitle,
+                        color = if (preview.active) t.primary else t.text3,
+                        style = AppText.caption,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // 引导与说明
+        SectionTitle(stringResource(R.string.group_guide))
+        CardBox {
+            ArrowRow(
+                title = stringResource(R.string.battery_title),
+                summary = stringResource(if (state.batteryExempt) R.string.battery_desc_exempt else R.string.battery_desc_not_exempt),
+                iconVector = Lucide.Sun,
+                onClick = {
+                    // 打开系统「电池优化」列表页（不是应用详情页），返回后刷新状态以更新豁免文案
+                    try {
+                        ctx.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    } catch (_: Throwable) {
+                        try {
+                            ctx.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                    .setData(android.net.Uri.fromParts("package", ctx.packageName, null))
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (_: Throwable) {}
+                    }
+                }
+            )
+            ThinDivider()
+            ArrowRow(
+                title = stringResource(R.string.guide_onboarding),
+                summary = stringResource(R.string.guide_onboarding_hint),
+                iconVector = Lucide.Compass,
+                onClick = onReplayOnboarding
+            )
+            ThinDivider()
+            ArrowRow(
+                title = stringResource(GuideSections.titles[GuideSections.USAGE]),
+                summary = stringResource(GuideSections.hints[GuideSections.USAGE]),
+                iconVector = Lucide.BookOpen,
+                onClick = { onOpenGuide(GuideSections.USAGE) }
+            )
+            ThinDivider()
+            ArrowRow(
+                title = stringResource(GuideSections.titles[GuideSections.ERRCODE]),
+                summary = stringResource(GuideSections.hints[GuideSections.ERRCODE]),
+                iconVector = Lucide.Hash,
+                onClick = { onOpenGuide(GuideSections.ERRCODE) }
+            )
+        }
+
+        // 关于
+        SectionTitle(stringResource(R.string.group_about))
+        CardBox {
+            ArrowRow(
+                title = stringResource(R.string.set_about),
+                summary = stringResource(R.string.set_about_summary),
+                iconVector = Lucide.Info,
+                onClick = onOpenAbout
+            )
+        }
+
+        // 版本页脚
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(Dim.smallRadius))
+                .miuixClickable(radius = Dim.smallRadius) {
+                    copyText(ctx, footerLine1)
+                    vm.toast(copiedMsg)
+                }
+                .padding(vertical = 10.dp)
+        ) {
+            Text(footerLine1, color = t.text3, style = AppText.caption)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                footerLine2,
+                color = t.text3,
+                style = AppText.caption
+            )
+        }
+    }
+}
+
+/** 关于与反馈独立页：原折叠块内全部信息迁移至此（机型 / 磁贴名 / 版本 / 运行环境 / 隐私协议 / 开源许可 / 反馈模板） */@Composable
+fun AboutScreen(
+    state: UiState,
+    vm: PanelViewModel,
+    onBack: () -> Unit,
+    onOpenPrivacy: () -> Unit
+) {
+    val t = LocalTokens.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val copiedMsg = stringResource(R.string.copied)
+    val defaultTile = stringResource(R.string.tile_default_label)
+    val tileName = state.tileLabel.ifEmpty { defaultTile }
+    val buildTime = remember { buildTimeOf(ctx) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(t.pageBg),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = Dim.contentMaxWidth)
+                .padding(horizontal = Dim.pagePad, vertical = 8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                IconActionButton(
+                    iconVector = Lucide.ChevronLeft,
+                    contentDesc = stringResource(R.string.guide_back),
+                    onClick = onBack,
+                    size = 32.dp,
+                    iconSize = 16.dp
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(R.string.set_about),
+                    color = t.text,
+                    style = AppText.pageTitle,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(Dim.cardGap)
+            ) {
+                CardBox {
+                    InfoRow(
+                        label = stringResource(R.string.about_device_label),
+                        value = stringResource(R.string.about_device_fmt, android.os.Build.MANUFACTURER, android.os.Build.MODEL)
+                    )
+                    ThinDivider()
+                    InfoRow(
+                        label = stringResource(R.string.about_tile_label),
+                        value = tileName
+                    )
+                    ThinDivider()
+                    InfoRow(
+                        label = stringResource(R.string.about_version_label),
+                        value = stringResource(R.string.about_version_fmt, BuildConfig.VERSION_NAME, buildTime, BuildConfig.VERSION_CODE)
+                    )
+                    ThinDivider()
+                    InfoRow(
+                        label = stringResource(R.string.about_env_label),
+                        value = stringResource(R.string.about_env_fmt, state.shizukuVersion, android.os.Build.VERSION.RELEASE, android.os.Build.VERSION.SDK_INT)
+                    )
+                    ThinDivider()
+                    InfoRow(
+                        label = stringResource(R.string.about_privacy_label),
+                        value = stringResource(R.string.about_privacy_value),
+                        valueColor = t.tagFg,
+                        onClick = onOpenPrivacy
+                    )
+                    ThinDivider()
+                    InfoRow(
+                        label = stringResource(R.string.about_license_label),
+                        value = stringResource(R.string.about_license_value)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SoftButton(
+                        text = stringResource(R.string.feedback_template),
+                        iconVector = Lucide.MessageCircle,
+                        onClick = {
+                            // 诊断信息含多次 shell 探测：在 IO 线程构建后再复制，避免主线程卡顿
+                            scope.launch {
+                                val txt = try { vm.buildFeedbackOffMain() } catch (_: Throwable) { "" }
+                                if (txt.isNotEmpty()) {
+                                    copyText(ctx, txt)
+                                    vm.toast(copiedMsg)
+                                } else {
+                                    vm.toastError(ctx.getString(R.string.diag_build_failed))
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 网络隐私协议弹窗（miuix 居中圆角对话框，24dp 圆角，正文可滚动） */
+@Composable
+fun PrivacyDialog(onClose: () -> Unit) {
+    val t = LocalTokens.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(t.scrim)
+            .miuixClickable(radius = 0.dp, onClick = onClose)
+            .semantics { contentDescription = "网络隐私协议" },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 20.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(Dim.dialogRadius))
+                .background(t.card)
+                .then(if (t.isDark) Modifier.border(1.dp, t.cardStroke, RoundedCornerShape(Dim.dialogRadius)) else Modifier)
+                .miuixClickable(radius = Dim.dialogRadius) { }
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIconVector(Lucide.ShieldCheck, t.tagFg, 18.dp)
+                Spacer(Modifier.width(7.dp))
+                Text(stringResource(R.string.privacy_title), color = t.text, style = AppText.dialogTitle)
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    stringResource(R.string.privacy_body),
+                    color = t.text2,
+                    style = AppText.bodySmall
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            PrimaryButton(
+                text = stringResource(R.string.close),
+                onClick = onClose,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+private data class TilePreview(val subtitle: String, val active: Boolean)
+
+/**
+ * 磁贴外观预览：与 NrTileService.render 使用同一套判定（可写性 → 双卡状态 → 激活态 / 副标题），
+ * 不额外发起读取，直接由面板当前状态推导。
+ */
+@Composable
+private fun tilePreview(state: UiState): TilePreview {
+    val alive = state.shizukuRunning || state.shizukuVersion > 0 ||
+        state.authState == AuthState.GRANTED ||
+        state.authState == AuthState.WAITING ||
+        state.authState == AuthState.DENIED ||
+        state.authState == AuthState.UNAUTHORIZED
+    val writable = state.writeDirect || (alive && state.authState == AuthState.GRANTED)
+    if (!writable) {
+        return TilePreview(
+            stringResource(if (!alive) R.string.tile_state_not_conn else R.string.tile_state_unauth),
+            false
+        )
+    }
+    // 与磁贴一致：仅统计有有效 subId 的卡
+    val all = listOf(state.slot0, state.slot1).filter { it.present && it.subId > 0 }
+    val states = all.filter { it.state >= 0 }
+    val onList = states.filter { it.state == 1 }
+    if (all.isEmpty() || states.isEmpty() || (states.size < all.size && onList.isEmpty())) {
+        return TilePreview(stringResource(R.string.tile_state_unknown), false)
+    }
+    val subtitle = when {
+        states.size == all.size && states.size == 2 && onList.size == 2 -> "卡 1 开 · 卡 2 开"
+        onList.size == 1 -> stringResource(if (onList[0].slot == 0) R.string.tile_state_s0_on else R.string.tile_state_s1_on)
+        states.size < all.size -> stringResource(R.string.tile_state_unknown)
+        else -> stringResource(R.string.tile_state_off)
+    }
+    return TilePreview(subtitle, onList.isNotEmpty())
+}

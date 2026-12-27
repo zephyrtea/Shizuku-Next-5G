@@ -1,0 +1,400 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">双卡 5G 开关</string>
+    <string name="tile_default_label">5G开关</string>
+    <string name="tile_desc">双卡 5G 开关快捷磁贴</string>
+
+    <!-- 页头 -->
+    <string name="header_title">5G 网络开关</string>
+    <string name="header_subtitle">双卡独立控制 · 快捷面板</string>
+    <string name="conn_connected">Shizuku 已连接</string>
+    <string name="conn_authing">Shizuku 授权中</string>
+    <string name="conn_timeout">Shizuku 授权超时</string>
+    <string name="conn_unauth">Shizuku 未授权</string>
+    <string name="conn_not_running">Shizuku 未连接</string>
+    <string name="conn_not_installed">Shizuku 未安装</string>
+    <string name="conn_direct">直写可用</string>
+
+    <!-- 底栏 -->
+    <string name="tab_switch">开关</string>
+    <string name="tab_logs">日志</string>
+    <string name="tab_settings">设置</string>
+
+    <!-- 顶部提示条 -->
+    <string name="tip_authed">已授权，可直接切换；拨号 *#*#54638#*#* 可显示系统 5G 入口</string>
+    <string name="tip_direct">已获直写权限：未授权或未连接 Shizuku 时仅写源头键，授权后可对齐位图</string>
+    <string name="tip_unauthed">需 Shizuku 授权 + 拨号 *#*#54638#*#* 打开 5G 入口</string>
+    <string name="dial_code">*#*#54638#*#*</string>
+    <string name="copy_dial_code">复制拨号代码</string>
+    <string name="dial_code_copied">已复制拨号代码</string>
+
+    <!-- 权限 / 网络提示 -->
+    <string name="perm_title">需要「电话」权限</string>
+    <string name="perm_desc">用于读取双卡 SIM 与 subId 状态，只在本机使用，不会上传；授予后即可读取并切换 5G。</string>
+    <string name="perm_grant">授予权限</string>
+    <string name="perm_denied_toast">未授予「电话」权限，无法读取 SIM 卡信息</string>
+    <string name="phone_perm_already">已授予「电话」权限</string>
+    <string name="offline_hint">当前无网络连接 · 本应用离线运行，不影响 5G 切换</string>
+    <string name="shizuku_dead_toast">Shizuku 服务已断开，请重新启动 Shizuku 后重试</string>
+    <string name="shizuku_dead_log">Shizuku 服务已断开（binder 失效）</string>
+
+    <!-- 授权条 -->
+    <string name="auth_missing">未检测到 Shizuku 或服务未运行，无法写入</string>
+    <string name="auth_not_installed">未安装 Shizuku，无法写入</string>
+    <string name="auth_direct_not_installed">未安装 Shizuku：已获直写权限，可仅写源头键（对齐位图需授权）</string>
+    <string name="auth_direct_missing">Shizuku 未运行：已获直写权限，可仅写源头键（不对齐位图）</string>
+    <string name="auth_direct_unauthorized">Shizuku 未授权：已获直写权限，可仅写源头键（对齐位图需授权）</string>
+    <string name="auth_not_running_toast">Shizuku 服务未运行，请先启动 Shizuku</string>
+    <string name="auth_not_installed_toast">未安装 Shizuku，请先安装并启动服务</string>
+    <string name="auth_go">去授权</string>
+    <string name="auth_waiting">正在等待 Shizuku 授权…</string>
+    <string name="auth_timeout">等待授权超时，请重试</string>
+    <string name="auth_denied">授权被拒绝，请在 Shizuku 里允许本应用</string>
+    <string name="auth_retry">重试授权</string>
+    <string name="open_shizuku">打开 Shizuku</string>
+    <string name="copy_start_cmd">复制启动命令</string>
+    <string name="start_cmd_copied">已复制 Shizuku 启动命令</string>
+    <string name="open_shizuku_failed">无法打开 Shizuku，请手动从桌面启动</string>
+    <string name="layer_binder_ok">binder 可用</string>
+    <string name="layer_binder_bad">binder 未连接</string>
+    <string name="layer_auth_ok">授权 已授权</string>
+    <string name="layer_auth_bad">授权 未授权</string>
+    <string name="layer_direct_ok">直写 可用</string>
+    <string name="layer_direct_bad">直写 无</string>
+
+    <!-- 开关卡 -->
+    <string name="master_title">总开关（卡 1 + 卡 2）</string>
+    <string name="slot0_title">卡 1 · 5G</string>
+    <string name="slot1_title">卡 2 · 5G</string>
+    <string name="master_subtitle_fmt">卡 1 %1$s / 卡 2 %2$s · subId %3$s</string>
+    <string name="master_subtitle_nosim">未检测到 SIM 卡 · 暂无可切换的卡</string>
+    <string name="master_subtitle_unsupported">双卡均不支持 5G 或已停用</string>
+    <string name="master_subtitle_unknown">状态未知，请点「刷新」重新读取</string>
+    <string name="slot_subtitle_fmt">%1$s · subId %2$d · NR 位 %3$s</string>
+    <string name="slot_subtitle_unsupported">不支持 5G / 已停用 · subId %1$d</string>
+    <string name="slot_subtitle_nosim">无卡 · subId -</string>
+    <string name="slot_subtitle_nocarrier">subId %1$d · NR 位 %2$s</string>
+    <string name="slot_nr_bit">0x80000</string>
+    <string name="link_rule">联动规则：本页总开关只对未达标的卡依次下发；任一卡单独关闭后总开关显示「部分开启」，再点即恢复双开。磁贴的点击动作由设置页「磁贴点击方式」单独决定。</string>
+    <string name="link_rule_flight">飞行模式已开启，请先关闭飞行模式后再切换 5G。</string>
+    <string name="link_rule_noboth">双卡均不支持 5G 或已停用，无法切换。</string>
+    <string name="link_rule_partial">仅一张卡可用，总开关只作用于可用的那张卡。</string>
+
+    <!-- 状态胶囊 -->
+    <string name="chip_on">已开启</string>
+    <string name="chip_off">已关闭</string>
+    <string name="chip_unsupported">不支持 5G</string>
+    <string name="chip_nosim">无卡</string>
+    <string name="chip_noservice">无服务</string>
+    <string name="chip_readonly">只读</string>
+    <string name="chip_partial">部分开启</string>
+    <string name="chip_unknown">状态未知</string>
+    <string name="master_single_on">单卡已开启</string>
+    <string name="master_single_off">单卡已关闭</string>
+    <string name="master_all_on">全部开启</string>
+    <string name="master_all_off">全部关闭</string>
+
+    <!-- 写入进度 -->
+    <string name="writing_progress_fmt">正在写入 %1$d/%2$d · %3$s（subId %4$d）</string>
+    <string name="abort">中止</string>
+
+    <!-- 空态 -->
+    <string name="empty_flight_title">飞行模式已开启</string>
+    <string name="empty_noboth_title">双卡均不支持 5G</string>
+
+    <!-- 不同步修复 -->
+    <string name="desync_fmt">不同步：%1$s 界面 %2$s / 回读 %3$s</string>
+    <string name="sync_actual">按实际同步</string>
+
+    <!-- 错误码 toast -->
+    <string name="err_255">写入失败：读不到位图或无法确认结果，已回滚到原状态</string>
+    <string name="err_3">写入失败：回读不一致，已回滚到原状态</string>
+    <string name="err_1">写入失败：找不到目标卡（卡槽停用或卡被移除），已回滚到原状态</string>
+    <string name="err_minus1">写入失败：Shizuku 未授权或已断开，且无直写权限</string>
+    <string name="err_both">写入失败，已回滚到原状态</string>
+
+    <!-- 通用 -->
+    <string name="copied">已复制</string>
+    <string name="copy_all_toast">已复制全部日志</string>
+    <string name="retry">重试</string>
+    <string name="close">关闭</string>
+    <string name="cancel">取消</string>
+    <string name="save">保存</string>
+    <string name="loading_state">正在读取设备状态…</string>
+    <string name="load_failed_title">读取设备状态失败</string>
+    <string name="load_failed_desc">%1$s。请点「重试」重新读取，或检查 Shizuku 与电话权限。</string>
+    <string name="export_success_fmt">已导出到 Download/%1$s</string>
+    <string name="export_failed">导出失败，请检查存储空间后重试</string>
+    <string name="refreshing">正在刷新状态…</string>
+    <string name="requesting_phone_perm">正在申请「电话」权限…</string>
+    <string name="auth_request_toast">已发起 Shizuku 授权请求</string>
+    <string name="abort_requesting">正在中止写入并回滚…</string>
+    <string name="theme_changed_fmt">已切换主题：%1$s</string>
+
+    <!-- 日志页 -->
+    <string name="shizuku_status">Shizuku 运行状态</string>
+    <string name="refresh">刷新</string>
+    <string name="diag_report">诊断报告</string>
+    <string name="status_snapshot">状态快照</string>
+    <string name="degrade_hint_fmt">UserService %1$s → 已降级 binder 直连；NR 状态探测失败，判定以 AOSP 位图与源头键为准。</string>
+    <string name="running_logs">运行日志</string>
+    <string name="copy_all">复制全部</string>
+    <string name="export">导出</string>
+    <string name="clear">清空</string>
+    <string name="search_log_hint">搜索日志关键词，如 setNr fail</string>
+    <string name="filter_all">全部</string>
+    <string name="filter_cmd">命令</string>
+    <string name="filter_ok">成功</string>
+    <string name="filter_warn">警告</string>
+    <string name="filter_err">错误</string>
+    <string name="log_footer">点任意一行复制该行 · 长按可选中</string>
+    <string name="no_logs_hint">暂无日志：可先点「刷新」或切换一次开关</string>
+    <string name="no_logs_global_off">暂无日志：全局日志当前关闭，开启后刷新或切换才会记录运行日志</string>
+    <string name="go_enable_global_log">去设置开启全局日志</string>
+    <string name="go_global_log_toast">请在「磁贴与写入」中开启「全局日志」</string>
+    <string name="timeline_hidden_toast">该条日志被当前筛选或搜索隐藏，清空筛选后可见</string>
+    <string name="no_logs_filtered">没有匹配的日志，试试换关键词或筛选级别</string>
+    <string name="switch_history">切换历史</string>
+    <string name="clear_history">清空历史</string>
+    <string name="no_history">还没有切换记录，切换一次开关后会显示在这里</string>
+    <string name="hist_ok">成功</string>
+    <string name="log_export_prefix">双卡5G开关-日志</string>
+    <string name="diag_export_prefix">双卡5G开关-诊断</string>
+    <string name="crash_export_prefix">双卡5G开关-崩溃</string>
+
+    <!-- 诊断报告 -->
+    <string name="diag_title">诊断报告</string>
+    <string name="diag_copy">复制</string>
+    <string name="diag_share">分享</string>
+    <string name="diag_export">导出</string>
+    <string name="diag_close">关闭</string>
+    <string name="diag_conclusion">判定</string>
+    <string name="diag_degrade">降级</string>
+    <string name="diag_loading">正在生成诊断报告…</string>
+    <string name="diag_building_toast">诊断报告生成中，请稍候</string>
+    <string name="diag_build_failed">诊断报告生成失败</string>
+    <string name="diag_copy_brief">复制精简判定</string>
+    <string name="diag_copy_full">复制完整报告</string>
+
+    <!-- 说明页 -->
+    <string name="guide_usage">使用说明</string>
+    <string name="guide_errcode">错误码速查</string>
+    <string name="battery_title">电池优化</string>
+    <string name="battery_desc_exempt">已豁免：系统不会因省电策略清理本应用后台</string>
+    <string name="battery_desc_not_exempt">未豁免：点此前往系统电池优化，设为「不限制」避免后台被清理</string>
+    <string name="guide_onboarding">新手引导</string>
+    <string name="guide_onboarding_hint">重新播放添加磁贴与授权的步骤</string>
+    <string name="guide_back">返回</string>
+    <string name="guide_entry_usage_hint">授权、源头键、位图对齐与切换规则</string>
+    <string name="guide_entry_errcode_hint">写入错误码、后端返回码与磁贴提示</string>
+    <string name="guide_replay_toast">已打开首次设置引导</string>
+    <string name="step_prev_toast">已返回上一步</string>
+    <string name="step_next_fmt">下一步：%1$s</string>
+    <string name="dialing_toast">正在打开拨号盘…</string>
+    <string name="dial_failed_toast">无法打开拨号盘，请手动输入代码</string>
+    <string name="step_finish_toast">设置已完成</string>
+    <string name="rename_cancel_toast">已取消修改磁贴名</string>
+    <string name="share_open_toast">已打开分享面板</string>
+    <string name="dialog_closed_toast">已关闭</string>
+    <string name="guide_notice_title">注意</string>
+    <string name="guide_notice_1">两张卡都要处于启用状态；飞行模式、无卡、副卡未注册网络都会写入失败。</string>
+    <string name="guide_notice_2">写入顺序：先写源头键 fiveg_user_enable（开=1 / 关=0），开启「同时对齐 AOSP 位图」时再写底层位图保证立刻生效；「尝试全部写入层」用于部分 ROM 兜底（含 MIUI 全局开关，较慢）。</string>
+    <string name="guide_notice_3">首次写源头键会自动尝试 pm grant 授予本应用 WRITE_SECURE_SETTINGS（6 小时冷却一次），授予后本进程可直写；已获直写权限但 Shizuku 未连接时，仅写源头键、不对齐位图。拨号代码只显示系统 5G 入口，不授予任何权限。</string>
+    <string name="guide_notice_4">全程只在本机读写设置与位图，不联网、不上传号码或卡信息。</string>
+    <string name="guide_notice_5">状态不同步时点开关页的「按实际同步」提示条（日志页「刷新」也会按回读值同步）；磁贴名在「设置 → 磁贴名称」修改，写权限状态与自授记录在「设置 → 写权限」查看。</string>
+    <string name="guide_notice_6">日志出现 UserService 未连接时属自动降级：已改走 binder 直连，判定以 AOSP 位图与源头键为准；UserService 已连接时不会出现该提示。</string>
+    <string name="guide_errcode_note">数字错误码写在「setNr fail code=…」日志行里；步骤详情中括号内的 [数字] 是后端返回码；诊断报告展示各层步骤与位图，不含错误码字段。</string>
+    <string name="errcode_group_write">写入错误码（toast 与 setNr fail 日志）</string>
+    <string name="errcode_header">码 / 关键字</string>
+    <string name="errcode_meaning">含义与处理</string>
+    <string name="errcode_0">0</string>
+    <string name="errcode_0_desc">成功码，不是错误：命令返回 0 且回读一致；步骤详情里的 [0] 也是这个意思。</string>
+    <string name="errcode_m1">-1</string>
+    <string name="errcode_m1_desc">写入时没有可用写权限：Shizuku 未授权或已断开，且无直写权限。点「去授权 / 重试授权」，确认 Shizuku 在运行（无线调试别断）。步骤详情里的 [-1] 是另一种含义：后端执行超时。</string>
+    <string name="errcode_1">1</string>
+    <string name="errcode_1_desc">找不到目标卡：subId 不存在或卡槽已停用。点「刷新」重读在用卡，再试一次。</string>
+    <string name="errcode_3">3</string>
+    <string name="errcode_3_desc">写进去了但回读不一致，已自动回滚到位图与源头键原状态。可先确认「同时对齐 AOSP 位图」已开启，或勾选「尝试全部写入层（含 MIUI 全局开关）」再试。</string>
+    <string name="errcode_4">4</string>
+    <string name="errcode_4_desc">写入过程中点了「中止」：已中止并回滚到原状态。另一个入口正在写入时会在写入前直接提示「正在切换，请稍候」，不会走到这里。</string>
+    <string name="errcode_255">255</string>
+    <string name="errcode_255_desc">读不到位图或无法确认结果（关闭对齐时源头键未写入成功也算）：已回滚。搜「setNr fail code=255」看 subId / target / read。</string>
+    <string name="errcode_sec">SecurityException</string>
+    <string name="errcode_sec_desc">权限异常，只出现在步骤详情或诊断里：本进程读源头键被拒，或 usvc 缺少 MODIFY_PHONE_STATE。Shizuku 未授权会走 126、掉线会走 -1，都不是这个异常。</string>
+    <string name="errcode_cce">ClassCastException</string>
+    <string name="errcode_cce_desc">UserService 未连上，已降级 binder 直连：仍可读写源头键与位图，只是 nrState 探测不到，判定以 AOSP 位图与源头键为准。</string>
+    <string name="errcode_mask">0xDFBFF / 0x5FBFF</string>
+    <string name="errcode_mask_desc">位图为 20 位制式掩码，NR 位是第 19 位（0x80000）：0xDFBFF = 5G 开，0x5FBFF = 5G 关；开关页副标题同样显示 0x80000。</string>
+    <string name="errcode_group_backend">后端返回码（仅步骤日志里的 [数字]）</string>
+    <string name="errcode_126">126</string>
+    <string name="errcode_126_desc">Shizuku 未运行或未授权给本应用。按「去授权 / 重试授权」处理，并确认 Shizuku 服务在运行。</string>
+    <string name="errcode_bm1">-1</string>
+    <string name="errcode_bm1_desc">后端执行超时（binder 10 秒 / UserService 8 秒），命令可能未完成；本次写入按失败回滚。</string>
+    <string name="errcode_m2">-2</string>
+    <string name="errcode_m2_desc">UserService 执行命令时抛异常（回包 -2）；binder 直连失败会自动改走 UserService，不会直接显示 -2。</string>
+    <string name="errcode_m3">-3</string>
+    <string name="errcode_m3_desc">无应用上下文、UserService 不可用或回包异常；重试一次，仍失败看诊断报告的 usvc 行。</string>
+    <string name="errcode_group_tile">磁贴与其他提示（非数字码）</string>
+    <string name="errcode_tile_busy">写入占用</string>
+    <string name="errcode_tile_busy_desc">面板与磁贴同时操作：后到的一方直接提示「面板/磁贴正在切换」或「另一入口正在切换」，本次不写入、不回滚。</string>
+    <string name="errcode_tile">磁贴失败</string>
+    <string name="errcode_tile_desc">磁贴提示 Shizuku 未连接 / 未授权 / 未就绪超时 / 写入被拒 / 已断开 / 切换失败：未执行或已回滚，多数会自动打开面板；对照运行日志里「磁贴 setNr fail」定位。</string>
+    <string name="errcode_rollback">回滚未完成</string>
+    <string name="errcode_rollback_desc">toast「写入失败且回滚未完成…」或日志「⚠ 回滚未完成」，表示部分改动可能残留：先恢复 Shizuku 授权或连接，再点「刷新」核对实际状态。</string>
+
+    <!-- 设置页 -->
+    <string name="set_appearance">外观</string>
+    <string name="set_theme_desc">跟随系统 / 浅色 / 深色；切换后立即生效。</string>
+    <string name="theme_follow">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="tile_name_title">磁贴名称</string>
+    <!-- 设置页自启动引导（首次展示，可关闭不再重复；文案不出现技术术语） -->
+    <string name="tile_state_unauth">未授权</string>
+    <string name="tile_state_not_conn">Shizuku 未连接</string>
+    <string name="tile_state_unknown">状态未知</string>
+    <string name="tile_busy">处理中…</string>
+    <string name="tile_state_s0_on">卡 1 开</string>
+    <string name="tile_state_s1_on">卡 2 开</string>
+    <string name="tile_state_off">5G 已关闭</string>
+    <string name="set_write">磁贴与写入</string>
+    <string name="force_all_layers">尝试全部写入层</string>
+    <string name="force_all_desc">含 MIUI 全局开关，写入更慢，成功后回读校验</string>
+    <string name="align_mask_title">同时对齐 AOSP 位图（让 5G 立刻生效）</string>
+    <string name="align_mask_desc">同步修改底层位图，保证开关立刻生效</string>
+    <string name="align_mask_on_toast">已开启「同时对齐 AOSP 位图」</string>
+    <string name="align_mask_off_toast">已关闭「同时对齐 AOSP 位图」</string>
+    <string name="write_perm_title">写权限（直写 / shell）</string>
+    <string name="write_perm_summary_direct">直写：可不用 Shizuku 直接写源头键；点此重新申请</string>
+    <string name="write_perm_summary_direct_last">直写：可不用 Shizuku 直接写源头键（上次：%1$s）</string>
+    <string name="write_perm_summary_shell_attempted">shell：上次自授 %1$s %2$s · %3$s</string>
+    <string name="write_perm_summary_shell_none">shell：尚未自授，点此立即申请（需 Shizuku 授权）</string>
+    <string name="write_perm_ok">成功</string>
+    <string name="write_perm_fail">失败</string>
+    <string name="write_perm_cooldown_fmt">6 小时内自动跳过，冷却剩余 %1$d 小时 %2$d 分钟</string>
+    <string name="write_perm_can_retry">可再次自动申请</string>
+    <string name="write_perm_granting_toast">正在申请写权限…</string>
+    <string name="global_log">全局日志</string>
+    <string name="global_log_desc">默认关闭；开启后记录新的运行日志（不影响 5G 开关功能）</string>
+    <string name="hide_background">隐藏后台</string>
+    <string name="hide_background_desc">默认开启；开启后不在最近任务中显示本应用，切出即隐藏</string>
+    <string name="hide_bg_on_toast">隐藏后台已开启</string>
+    <string name="hide_bg_off_toast">隐藏后台已关闭</string>
+    <string name="force_all_on_toast">已开启「尝试全部写入层」</string>
+    <string name="force_all_off_toast">已关闭「尝试全部写入层」</string>
+    <string name="global_log_on_toast">全局日志已开启</string>
+    <string name="global_log_off_toast">全局日志已关闭</string>
+    <string name="inject_fail">模拟写入失败（一次性）</string>
+    <string name="inject_hint">只影响下一次写入，触发后自动关闭</string>
+    <string name="inject_current">当前错误码 %1$d：%2$s</string>
+    <string name="set_about">关于与反馈</string>
+    <string name="set_about_summary">机型、版本与隐私协议</string>
+    <string name="group_guide">引导与说明</string>
+    <string name="group_about">关于</string>
+    <string name="about_device_label">机型</string>
+    <string name="about_device_fmt">%1$s %2$s</string>
+    <string name="about_tile_label">磁贴名</string>
+    <string name="about_version_label">版本</string>
+    <string name="about_version_fmt">v%1$s (build %2$s · %3$d)</string>
+    <string name="about_env_label">运行环境</string>
+    <string name="about_env_fmt">Shizuku v%1$d · Android %2$s (API %3$d)</string>
+    <string name="about_privacy_label">隐私协议</string>
+    <string name="about_privacy_value">网络隐私协议</string>
+    <string name="about_license_label">开源许可</string>
+    <string name="about_license_value">Shizuku · Apache-2.0 · Lucide ISC</string>
+    <string name="feedback_template">反馈模板（含诊断信息）</string>
+    <string name="footer_line1">双卡 5G 开关 v%1$s · build %2$s</string>
+
+    <!-- 网络隐私协议 -->
+    <string name="privacy_title">网络隐私协议</string>
+    <string name="privacy_body">双卡 5G 开关 · 网络隐私协议\n\n1. 本应用不申请网络权限，不包含任何联网、统计、广告或第三方 SDK 代码。\n\n2. 不收集、不存储、不上传 IMEI、手机号、ICCID、位置、剪贴板或任何个人信息。\n\n3. 应用仅在本机读写设置：通过 Shizuku（shell 权限）读取 SIM 卡槽与 5G 位图，并写入源头设置键 fiveg_user_enable（开=1 / 关=0）与 AOSP 位图；首次写源头键时会自动尝试用 shell 为本应用授予 WRITE_SECURE_SETTINGS，以便之后直接在本机写入该设置键。所有数据只保留在本机。\n\n4. 运行日志、诊断报告与崩溃日志仅保存在本机内存，或保存在你主动导出的 Download 目录文件中，可随时在日志页清空或删除。\n\n5. 申请的权限：电话（读取 SIM 卡与 subId，仅本机使用）；Shizuku 授权（执行本机 shell 命令，必要时用于重启系统省电策略进程以刷新名单）；WRITE_SECURE_SETTINGS（自动授予后直写源头设置键 fiveg_user_enable）；RECEIVE_BOOT_COMPLETED（开机后刷新一次磁贴状态）；ACCESS_NETWORK_STATE（仅用于离线提示）。应用不申请通知权限、不显示常驻通知，仅在后台保留一个轻量服务。权限按功能需要时才申请，拒绝后不影响其他功能。\n\n6. 如不同意本协议，请停止使用并卸载本应用。</string>
+
+    <!-- 磁贴点击提示 -->
+    <string name="tile_toggle_on">双卡 5G 已开启</string>
+    <string name="tile_toggle_off">双卡 5G 已关闭</string>
+    <string name="tile_toggle_fail">双卡 5G 切换失败，已回滚到原状态</string>
+    <string name="tile_err_not_connected">Shizuku 未连接，请检查 Shizuku 是否正在运行</string>
+    <string name="tile_err_ready_timeout">Shizuku 连接未就绪（等待超时），本次未执行切换</string>
+    <string name="tile_err_write_rejected">写入被系统拒绝，已回滚到原状态</string>
+    <string name="tile_err_disconnected">Shizuku 已断开，已回滚到原状态</string>
+    <string name="tile_need_auth">请先打开面板授权 Shizuku</string>
+    <string name="tile_no_slot">当前没有可切换的 SIM 卡</string>
+    <string name="tile_slot_missing">该卡没有可用的 SIM 卡</string>
+    <string name="tile_slot_unknown">该卡状态未知，请稍后重试</string>
+    <string name="tile_err_busy">另一入口正在切换，请稍候</string>
+    <string name="write_busy_panel">面板正在切换，请稍候</string>
+    <string name="write_busy_tile">磁贴正在切换，请稍候</string>
+    <string name="tile_toggle_s0_on">卡 1 5G 已开启</string>
+    <string name="tile_toggle_s1_on">卡 2 5G 已开启</string>
+    <string name="tile_toggle_s0_off">卡 1 5G 已关闭</string>
+    <string name="tile_toggle_s1_off">卡 2 5G 已关闭</string>
+
+    <!-- 磁贴点击方式与外观预览 -->
+    <string name="tile_mode_title">磁贴点击方式</string>
+    <string name="tile_mode_desc">按配置：双开全关 / 单开关该卡 / 双关开配置卡；总开关：一次全开或全关；仅卡 1 / 仅卡 2：只切换对应卡。</string>
+    <string name="tile_mode_config_short">按配置</string>
+    <string name="tile_mode_master_short">总开关</string>
+    <string name="tile_mode_slot0_short">仅卡1</string>
+    <string name="tile_mode_slot1_short">仅卡2</string>
+    <string name="tile_mode_saved">磁贴点击方式已更新</string>
+    <string name="tile_preview_title">磁贴外观预览</string>
+    <string name="tile_preview_desc">预览磁贴标题、副标题与激活状态；点击动作由「磁贴点击方式」决定，最终样式以系统控制中心为准。</string>
+
+    <!-- 首次引导 -->
+    <string name="guide_progress_fmt">设置进度 · %1$d/3</string>
+    <string name="guide_close">关闭引导</string>
+    <string name="step1_desc">本应用先写源头键 fiveg_user_enable，再按需对齐 AOSP 位图；借助 Shizuku（uid=2000）以 shell 权限会自动为本应用授予写权限 WRITE_SECURE_SETTINGS。</string>
+    <string name="step1_line_installed">Shizuku 已安装 v%1$d</string>
+    <string name="step1_line_installed_nover">Shizuku 已安装（服务未启动，版本号暂不可读）</string>
+    <string name="step1_line_not_installed">未检测到 Shizuku，请先安装并启动服务</string>
+    <string name="step1_line_binder">服务运行中，binder 直连可用</string>
+    <string name="step1_line_binder_bad">Shizuku 服务未运行</string>
+    <string name="step1_line_granted">本应用已授权</string>
+    <string name="step1_line_ungranted">本应用未授权</string>
+    <string name="step1_line_direct_ok">已获写权限：可直写源头键 fiveg_user_enable</string>
+    <string name="step1_line_direct_none">未获写权限：写源头键需 Shizuku 授权（首次写入会自动申请）</string>
+    <string name="step2_desc">点击下方按钮，在 Shizuku 弹窗中允许本应用；授权后首次写入还会自动申请 WRITE_SECURE_SETTINGS，之后本进程可直接写源头键。</string>
+    <string name="step2_granted">已获得授权</string>
+    <string name="step3_desc">拨号以下代码可显示系统 5G 开关入口（代码仅显示入口，不授予权限）。</string>
+    <string name="step3_dial">直接去拨号</string>
+    <string name="step3_state_dialed">已跳转拨号盘</string>
+    <string name="step3_state_hint">若拨号无效，可去系统设置中查找 5G 开关</string>
+    <string name="prev_step">上一步</string>
+    <string name="next_step">下一步</string>
+    <string name="finish_setup">完成设置</string>
+
+    <!-- 磁贴改名弹窗 -->
+    <string name="tile_dialog_title">快捷磁贴名称</string>
+    <string name="tile_dialog_desc">显示在下拉控制中心的双卡 5G 磁贴上（最多 12 字）。</string>
+    <string name="tile_dialog_count_fmt">%1$d/%2$d</string>
+    <string name="tile_name_empty_toast">名称为空，已恢复默认磁贴名</string>
+    <string name="tile_name_saved_toast">磁贴名已更新</string>
+    <string name="gs1_title">先授权 Shizuku</string>
+    <string name="gs1_desc">用无线调试或 adb 启动 Shizuku，回到本面板点「授权」。右上角显示「Shizuku 已连接」才可写入，否则开关只读。</string>
+    <string name="gs2_title">打开系统 5G 开关入口</string>
+    <string name="gs2_desc">部分 MIUI 机型默认隐藏 5G 开关：在拨号盘输入 *#*#54638#*#*，输完即生效，不用拨出。若无效，去「设置 → 双卡与移动网络 → 高级」里找 5G 网络。</string>
+    <string name="gs3_title">按卡切换，或一次切双卡</string>
+    <string name="gs3_desc">卡 1 / 卡 2 各自独立写入；总开关只对未达标的卡补写。单卡关掉后总开关自动变「部分开启」，再点一次恢复双开。磁贴的点击动作可在设置页「磁贴点击方式」中单独选择。</string>
+    <string name="gs4_title">失败就看日志</string>
+    <string name="gs4_desc">写入失败会自动回滚，开关回到原状态；点「复制全部」把日志发出来，能直接定位 subId、目标位图、回读值与异常类。</string>
+
+    <!-- 日志页（v1.6.0 交互对齐） -->
+    <string name="refreshing_label">刷新中…</string>
+    <string name="refresh_ok_toast">状态刷新成功</string>
+    <string name="refresh_fail_toast_fmt">刷新失败：%1$s</string>
+    <string name="refresh_fail_log_fmt">状态刷新失败：%1$s</string>
+    <string name="refresh_timeout_reason">状态读取超时</string>
+    <string name="refresh_unknown_reason">状态读取异常</string>
+    <string name="log_visible_count">筛选出 %1$d 条</string>
+    <string name="log_selected_toast">已选中该行</string>
+    <string name="log_unselected_toast">已取消选中</string>
+    <string name="log_selected_count_fmt">已选 %1$d 条</string>
+    <string name="copy_selected">复制选中</string>
+    <string name="export_filtered">导出筛选</string>
+    <string name="cancel_selection">取消</string>
+    <string name="log_copied_selected_fmt">已复制 %1$d 条选中日志</string>
+    <string name="confirm_clear_logs_title">清空全部日志？</string>
+    <string name="confirm_clear_logs_text">清空后不可恢复，切换历史不受影响。</string>
+    <string name="confirm_clear_history_title">清空切换历史？</string>
+    <string name="confirm_clear_history_text">历史记录清空后不可恢复，不影响当前开关状态。</string>
+</resources>

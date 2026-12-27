@@ -192,6 +192,24 @@ adb shell am start -n com.tool.dualsim5g/com.ysy.fivegswitch.ui.MainActivity
 
 ---
 
+## 本地编译与签名配置
+
+仓库不包含签名密钥文件（`keystore/` 与 `keystore.properties` 均已加入 `.gitignore`）。如需本地编译 release 包：
+
+1. 在项目根目录放置自己的 keystore（例如 `keystore/dualsim5g.jks`）；
+2. 创建 `keystore.properties` 并填入签名信息（该文件不会被提交）：
+
+```properties
+storeFile=keystore/dualsim5g.jks
+storePassword=你的keystore密码
+keyAlias=你的别名
+keyPassword=你的key密码
+```
+
+3. 使用 Gradle 9.3.1 与 JDK 17 执行 `gradle assembleRelease` 构建（仓库未附带 gradle-wrapper.jar）。缺失配置时构建会给出明确提示，不会使用任何内置明文密码。
+
+---
+
 ## 反馈方式
 
 欢迎在项目的 **GitHub Issues** 页面提交问题或建议。
@@ -223,4 +241,3 @@ Issue 标题建议格式：
 - 本应用不联网、不收集、不存储、不上传任何个人信息；所有数据仅保存在本机或由你主动导出的文件中。
 - 请遵守你所在地区的法律法规及设备厂商的用户协议，不得将本工具用于任何非法用途。
 - 本软件按「现状」（AS IS）提供，不附带任何明示或暗示的担保；作者保留随时修改、暂停或停止维护的权利。
-

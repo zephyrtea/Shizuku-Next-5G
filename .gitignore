@@ -1,0 +1,27 @@
+# assets
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# gradle / build
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+.cxx/
+.externalNativeBuild/
+
+# local config & secrets（不上传）
+local.properties
+keystore.properties
+keystore/
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+*.hprof
+.DS_Store
