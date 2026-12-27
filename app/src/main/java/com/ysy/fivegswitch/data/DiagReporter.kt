@@ -63,6 +63,7 @@ object DiagReporter {
             sb.append("  解析目标: ${if (snap.targetValid) "subId=${snap.subId} slot=${snap.slot}" else "无效（该槽无卡 / 读不到 subscription）"}\n")
             sb.append("  MIUI 5G 开关: ${FiveG.txt(snap.miui)}（仅参考）\n")
             sb.append("  AOSP 位图: ${NrBitmap.describe(snap.mask)} (${snap.maskSource}) → ${FiveG.txt(snap.maskState)}\n")
+            sb.append("  5G/4G 位: ${bitLine(snap.mask)}\n")
             sb.append("  最终判定: ${FiveG.txt(snap.state)} 来源: ${snap.source}\n")
             sb.append("  数据制式: ${AospBridge.typeName(snap.dataType)}\n")
             sb.append("  nrState: ${if (snap.nrState == "-") "nrState=****（探测失败）" else snap.nrState}\n")
@@ -81,6 +82,15 @@ object DiagReporter {
         val hist = HistoryStore.recent()
         if (hist.isEmpty()) sb.append("  （无）\n")
         else hist.forEach { sb.append("  ${it.time} ${it.target} ${it.action} ${it.result}\n") }
+        // 全局日志默认关闭：不影响状态 / 历史 / 一致性判定；开启后附带最近运行日志，便于定位写入失败
+        val logs = LogBus.logs.value
+        sb.append("全局日志: ${if (LogBus.loggingEnabled) "已开启（当前 ${logs.size} 条）" else "未开启（不含切换步骤日志，可在设置页开启后复现）"}\n")
+        if (LogBus.loggingEnabled && logs.isNotEmpty()) {
+            sb.append("最近运行日志（最多 20 条）:\n")
+            logs.takeLast(20).forEach { e ->
+                sb.append("  ${e.time} [${e.level.name}] ${e.content.replace('\n', ' ').take(200)}\n")
+            }
+        }
         sb.append("当前场景/状态: ${st.line()}\n")
         sb.append("一致性: ${BothSlots.consistency(st, alignMask)}\n")
         sb.append("磁贴名: $tileLabel\n")
@@ -107,5 +117,81 @@ object DiagReporter {
             if (conflict) append("；⚠ 源头与位图不一致")
         }
         return Report(sb.toString(), verdict, degrade)
+    }
+
+    private fun bitLine(mask: Long): String {
+        if (mask < 0) return "NR(5G bit19)=未知 · LTE(4G bit12)=未知 · LTE_CA(bit18)=未知"
+        fun bit(v: Long) = if ((mask and v) != 0L) "1" else "0"
+        return "NR(5G bit19)=${bit(NrBitmap.NR)} · LTE(4G bit12)=${bit(NrBitmap.LTE)} · LTE_CA(bit18)=${bit(NrBitmap.LTE_CA)}"
+    }
+
+    /**
+     * 问题反馈专用精简诊断：Shizuku 写入通道 + 5G/4G 切换相关状态（源头键、AOSP 位图的 NR/LTE 位、
+     * 数据制式、nrState、逐卡最终判定）+ 最近切换记录；开启全局日志时附带最近日志摘要。
+     * 不含任何账号 / 位置 / 通信内容等个人信息，仅用于定位「切换不生效」。
+     */
+    fun buildIssueDiagnostics(context: Context, state: UiState): String {
+        val sb = StringBuilder()
+        val backend = try { Backends.active(context) } catch (_: Throwable) { null }
+        val mset = try { MiuiSettings.read(context, backend) } catch (_: Throwable) { null }
+        val direct = try { MiuiSettings.canDirect(context) } catch (_: Throwable) { false }
+        val shGranted = try { Backends.shizuku().granted() } catch (_: Throwable) { false }
+        val channel = when {
+            shGranted -> "Shizuku 已授权"
+            direct -> "仅直写（Shizuku 未连接 / 未授权，只能写源头键 fiveg_user_enable）"
+            else -> "无可用写入通道"
+        }
+        val st = try { BothSlots.read(context, backend) } catch (_: Throwable) { BothSlots.State(null, null) }
+
+        sb.append("- 写入通道：").append(channel).append('\n')
+        if (mset != null) {
+            sb.append("- 源头键 fiveg_user_enable：").append(mset.raw).append(" → ").append(FiveG.txt(mset.value))
+                .append("（").append(mset.source).append("）· 写权限：").append(if (direct) "直写" else "shell").append('\n')
+        } else {
+            sb.append("- 源头键 fiveg_user_enable：读取失败 · 写权限：").append(if (direct) "直写" else "shell").append('\n')
+        }
+        sb.append("- 对齐 AOSP 位图：").append(if (state.alignMask) "开" else "关")
+            .append(" · 写入层：").append(if (state.forceAllLayers) "全部写入层" else "AOSP 位图").append('\n')
+        val subs = try { AospBridge.listSubs(context) } catch (_: Throwable) { "读取失败" }
+        sb.append("- 在用车：").append(subs).append('\n')
+        sb.append("- 一致性：").append(try { BothSlots.consistency(st, state.alignMask) } catch (_: Throwable) { "无法核对" }).append('\n')
+        for (slot in 0..1) {
+            val snap = if (slot == 0) st.s0 else st.s1
+            if (snap == null || !snap.targetValid) {
+                sb.append("- ").append(BothSlots.slotName(slot)).append("：无卡 / 读不到 subscription\n")
+                continue
+            }
+            sb.append("- ").append(BothSlots.slotName(slot)).append("（subId=").append(snap.subId).append(" slot=").append(snap.slot).append("）：\n")
+            sb.append("  - MIUI 5G 开关：").append(FiveG.txt(snap.miui)).append("（仅参考）\n")
+            sb.append("  - AOSP 位图：").append(NrBitmap.describe(snap.mask)).append("（").append(snap.maskSource).append("）→ ").append(FiveG.txt(snap.maskState)).append('\n')
+            sb.append("  - 5G/4G 位：").append(bitLine(snap.mask)).append('\n')
+            sb.append("  - 数据制式：").append(AospBridge.typeName(snap.dataType))
+                .append(" · nrState：").append(if (snap.nrState == "-") "****（探测失败）" else snap.nrState).append('\n')
+            sb.append("  - 最终判定：").append(FiveG.txt(snap.state)).append("（").append(snap.source).append("）\n")
+        }
+        val hist = HistoryStore.recent()
+        sb.append("- 最近切换记录（最多 8 条）：")
+        if (hist.isEmpty()) {
+            sb.append("无\n")
+        } else {
+            sb.append('\n')
+            hist.take(8).forEach { sb.append("  · ").append(it.time).append(' ').append(it.target).append(' ').append(it.action).append(' ').append(it.result).append('\n') }
+        }
+        val logs = LogBus.logs.value
+        if (state.globalLog) {
+            sb.append("- 全局日志：已开启（当前 ").append(logs.size).append(" 条）")
+            if (logs.isEmpty()) {
+                sb.append("，暂无日志，可复现一次切换后再提交\n")
+            } else {
+                sb.append("，最近 ").append(minOf(10, logs.size)).append(" 条：\n")
+                logs.takeLast(10).forEach { e ->
+                    sb.append("  · ").append(e.time).append(" [").append(e.level.name).append("] ")
+                        .append(e.content.replace('\n', ' ').take(140)).append('\n')
+                }
+            }
+        } else {
+            sb.append("- 全局日志：未开启（不含切换步骤 / 写入失败细节；在设置页开启后复现一次切换再提交更易定位）\n")
+        }
+        return sb.toString().trimEnd()
     }
 }

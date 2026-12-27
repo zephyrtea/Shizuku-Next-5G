@@ -13,7 +13,7 @@ object Feedback {
 
     fun issueTitle(): String = "[问题反馈] ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"
 
-    fun issueBody(state: UiState): String = buildString {
+    fun issueBody(state: UiState, switchDiag: String = ""): String = buildString {
         append("### 现象\n（请描述遇到的问题或建议）\n\n")
         append("### 复现步骤\n1. \n2. \n\n")
         append("### 期望结果\n\n\n")
@@ -25,6 +25,9 @@ object Feedback {
         append("- Shizuku 状态：").append(shizukuText(state)).append('\n')
         append("- SIM 卡槽：").append(slotsText(state)).append('\n')
         append("- App 版本：v").append(BuildConfig.VERSION_NAME).append("（").append(BuildConfig.VERSION_CODE).append("）\n")
+        if (switchDiag.isNotBlank()) {
+            append(switchDiag).append('\n')
+        }
     }
 
     private fun shizukuText(s: UiState): String {

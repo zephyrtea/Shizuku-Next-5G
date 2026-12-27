@@ -190,16 +190,12 @@
     <string name="battery_desc_exempt">已豁免：系统不会因省电策略清理本应用后台</string>
     <string name="battery_desc_not_exempt">未豁免：点此前往系统电池优化，设为「不限制」避免后台被清理</string>
     <string name="guide_onboarding">新手引导</string>
-    <string name="guide_onboarding_hint">重新播放添加磁贴与授权的步骤</string>
+    <string name="guide_onboarding_hint">重新查看软件介绍、隐私声明与权限检查</string>
     <string name="guide_back">返回</string>
     <string name="guide_entry_usage_hint">授权、源头键、位图对齐与切换规则</string>
     <string name="guide_entry_errcode_hint">写入错误码、后端返回码与磁贴提示</string>
-    <string name="guide_replay_toast">已打开首次设置引导</string>
-    <string name="step_prev_toast">已返回上一步</string>
-    <string name="step_next_fmt">下一步：%1$s</string>
-    <string name="dialing_toast">正在打开拨号盘…</string>
-    <string name="dial_failed_toast">无法打开拨号盘，请手动输入代码</string>
-    <string name="step_finish_toast">设置已完成</string>
+    <string name="guide_replay_toast">已打开新手引导</string>
+    <string name="step_finish_toast">引导已完成，开始使用吧</string>
     <string name="rename_cancel_toast">已取消修改磁贴名</string>
     <string name="share_open_toast">已打开分享面板</string>
     <string name="dialog_closed_toast">已关闭</string>
@@ -344,6 +340,10 @@
     <string name="feedback_opening">已打开 GitHub Issues，可编辑后提交</string>
     <string name="feedback_opening_copied">已打开 GitHub Issues；诊断信息已复制到剪贴板，若正文未自动带入可长按粘贴</string>
     <string name="feedback_copied_fallback">未找到浏览器，已复制反馈内容与诊断信息，可粘贴到 GitHub 提交</string>
+    <string name="feedback_log_prompt_title">全局日志未开启</string>
+    <string name="feedback_log_prompt_msg">诊断信息会附带当前 5G/4G 切换状态与最近切换记录；但定位「5G 切换不生效」所需的写入步骤日志只记录在「全局日志」中。建议开启后复现一次切换再提交反馈。</string>
+    <string name="feedback_log_enable_and_open">开启并反馈</string>
+    <string name="feedback_log_open_anyway">仍然反馈</string>
     <string name="link_open_failed">未找到可打开链接的浏览器</string>
     <string name="footer_line1">双卡 5G 开关 v%1$s · build %2$s</string>
 
@@ -382,28 +382,33 @@
     <string name="tile_preview_title">磁贴外观预览</string>
     <string name="tile_preview_desc">预览磁贴标题、副标题与激活状态；点击动作由「磁贴点击方式」决定，最终样式以系统控制中心为准。</string>
 
-    <!-- 首次引导 -->
-    <string name="guide_progress_fmt">设置进度 · %1$d/3</string>
+    <!-- 新手引导（全屏 3 步：软件介绍 → 隐私与声明 → 环境检查） -->
+    <string name="guide_step_intro_title">双卡 5G 开关</string>
+    <string name="guide_step_intro_desc">免 root 的双卡 5G 独立开关。借助 Shizuku 分别控制卡 1 与卡 2 的 5G 网络，不改动其他系统设置。</string>
+    <string name="guide_step_privacy_title">隐私与声明</string>
+    <string name="guide_step_privacy_desc">这些权限只用于双卡 5G 切换，不做他用</string>
+    <string name="guide_privacy_updated">最后更新：2026 年 12 月 27 日</string>
+    <string name="guide_privacy_body">双卡 5G 开关（以下简称「本应用」）是一款完全在本机运行的双卡 5G 网络开关工具，借助 Shizuku 执行本机命令。本应用没有账号体系，不收集、不上传、不出售任何个人信息，也不包含广告或统计 SDK。下面逐项说明本应用实际会处理的数据、发起的网络请求与使用的权限。\n一、本应用不收集的信息\n· 不收集姓名、手机号、邮箱、身份证件、通讯录、短信、通话记录、位置、相册、剪贴板、应用列表等个人信息。\n二、仅在本机处理的数据\n· 通过 Shizuku 读取 SIM 卡槽、subId、当前 5G/4G 状态、AOSP 位图与源头设置键 fiveg_user_enable，仅用于显示与切换双卡 5G。\n· 运行日志、切换记录与诊断信息仅保存在本机内存或本地文件中，可随时在日志页清空；「问题反馈」时诊断信息会预填到页面并复制到剪贴板，是否粘贴提交由你决定。\n三、网络访问\n· 默认不联网。仅当你主动点击「检查更新」或「问题反馈」时访问 GitHub；下载的更新包与导出的日志保存在 Download/双卡5G开关/ 目录。\n四、申请的权限\n· 电话权限：读取 SIM 卡槽与 subId，仅在本机使用。\n· Shizuku 授权：以 shell 权限执行本机读写命令，写入源头设置键 fiveg_user_enable 与 AOSP 位图。\n· 写权限（WRITE_SECURE_SETTINGS）：经 Shizuku 自动授予后直接写源头设置键，加快切换。\n· 电池优化豁免：避免后台被系统省电策略清理，保证磁贴切换稳定。\n· 安装未知应用：仅用于调起系统安装器安装你确认下载的更新包，不会静默安装。\n五、本应用不申请通知权限，不显示常驻通知；权限按功能需要时才申请，拒绝后不影响其他功能。如不同意本声明，请停止使用并卸载本应用。</string>
+    <string name="guide_privacy_agree">我已阅读并同意上述条款</string>
+    <string name="guide_step_check_title">环境检查</string>
+    <string name="guide_step_check_desc">检查双卡 5G 切换所需的权限，缺哪项点哪项</string>
+    <string name="guide_perm_phone">电话权限</string>
+    <string name="guide_perm_phone_missing">未授权，点此去授权</string>
+    <string name="guide_perm_shizuku_service">Shizuku 服务</string>
+    <string name="guide_perm_shizuku_not_installed">未安装，点此查看</string>
+    <string name="guide_perm_shizuku_not_running">未运行，点此去启动</string>
+    <string name="guide_perm_shizuku_auth">Shizuku 授权</string>
+    <string name="guide_perm_shizuku_auth_missing">未授权，点此去授权</string>
+    <string name="guide_perm_write">写权限（直写）</string>
+    <string name="guide_perm_write_missing">未获取，点此申请</string>
+    <string name="guide_perm_battery">电池优化</string>
+    <string name="guide_perm_battery_missing">未豁免，点此去设置</string>
+    <string name="guide_recheck">重新检测</string>
+    <string name="guide_privacy_need_agree">请先勾选「我已阅读并同意上述条款」</string>
+    <string name="guide_done">完成</string>
     <string name="guide_close">关闭引导</string>
-    <string name="step1_desc">本应用先写源头键 fiveg_user_enable，再按需对齐 AOSP 位图；借助 Shizuku（uid=2000）以 shell 权限会自动为本应用授予写权限 WRITE_SECURE_SETTINGS。</string>
-    <string name="step1_line_installed">Shizuku 已安装 v%1$d</string>
-    <string name="step1_line_installed_nover">Shizuku 已安装（服务未启动，版本号暂不可读）</string>
-    <string name="step1_line_not_installed">未检测到 Shizuku，请先安装并启动服务</string>
-    <string name="step1_line_binder">服务运行中，binder 直连可用</string>
-    <string name="step1_line_binder_bad">Shizuku 服务未运行</string>
-    <string name="step1_line_granted">本应用已授权</string>
-    <string name="step1_line_ungranted">本应用未授权</string>
-    <string name="step1_line_direct_ok">已获写权限：可直写源头键 fiveg_user_enable</string>
-    <string name="step1_line_direct_none">未获写权限：写源头键需 Shizuku 授权（首次写入会自动申请）</string>
-    <string name="step2_desc">点击下方按钮，在 Shizuku 弹窗中允许本应用；授权后首次写入还会自动申请 WRITE_SECURE_SETTINGS，之后本进程可直接写源头键。</string>
-    <string name="step2_granted">已获得授权</string>
-    <string name="step3_desc">拨号以下代码可显示系统 5G 开关入口（代码仅显示入口，不授予权限）。</string>
-    <string name="step3_dial">直接去拨号</string>
-    <string name="step3_state_dialed">已跳转拨号盘</string>
-    <string name="step3_state_hint">若拨号无效，可去系统设置中查找 5G 开关</string>
     <string name="prev_step">上一步</string>
     <string name="next_step">下一步</string>
-    <string name="finish_setup">完成设置</string>
 
     <!-- 磁贴改名弹窗 -->
     <string name="tile_dialog_title">快捷磁贴名称</string>

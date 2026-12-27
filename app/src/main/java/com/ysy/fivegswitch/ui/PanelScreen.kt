@@ -128,11 +128,10 @@ fun PanelScreen(vm: PanelViewModel) {
     LaunchedEffect(state.loaded) {
         if (!state.loaded) return@LaunchedEffect
         delay(600L)
-        val step = try { Prefs.onboardStep(vm.appContextForUi()).first() } catch (_: Throwable) { 0 }
         val finished = try { Prefs.onboardDone(vm.appContextForUi()).first() } catch (_: Throwable) { true }
-        // 本次运行已点过关闭 / 返回暂缓引导时，不再因 loaded 重放而重复弹出
-        if (!finished && !vm.isOnboardingDismissed()) {
-            onboardStep = step
+        // 仅首次打开（未完成 / 未关闭过引导）自动进入；完成后不再自动弹出，设置页「新手引导」可手动重放
+        if (!finished) {
+            onboardStep = 0
             showOnboarding = true
         }
     }
@@ -155,7 +154,14 @@ fun PanelScreen(vm: PanelViewModel) {
         vm.toast(ctx.getString(R.string.dialog_closed_toast))
     }
     BackHandler(enabled = showRename) { showRename = false }
-    BackHandler(enabled = showOnboarding) { showOnboarding = false; vm.pauseOnboarding(onboardStep) }
+    BackHandler(enabled = showOnboarding) {
+        if (onboardStep > 0) {
+            onboardStep -= 1
+        } else {
+            showOnboarding = false
+            vm.dismissOnboarding()
+        }
+    }
 
     // 每个标签页独立的滚动位置；页面常驻组合，切页不销毁、不丢状态
     val tabScrollStates = remember { List(Tabs.size) { ScrollState(0) } }
@@ -201,7 +207,6 @@ fun PanelScreen(vm: PanelViewModel) {
     val onOpenAbout: () -> Unit = remember { { showAbout = true } }
     val onReplayOnboarding: () -> Unit = remember(vm) {
         {
-            vm.replayOnboarding()
             onboardStep = 0
             showOnboarding = true
             vm.toast(ctx.getString(R.string.guide_replay_toast))
@@ -411,11 +416,11 @@ fun PanelScreen(vm: PanelViewModel) {
             }
         }
 
-        // 首次引导
+        // 全屏新手引导（仅首次打开自动进入）：软件介绍 → 隐私与声明 → 环境检查
         if (showOnboarding) {
-            OnboardingOverlay(
+            OnboardingGuide(
                 state = state,
-                initialStep = onboardStep,
+                step = onboardStep,
                 onStepChange = { onboardStep = it },
                 onClose = {
                     showOnboarding = false
@@ -425,7 +430,11 @@ fun PanelScreen(vm: PanelViewModel) {
                     showOnboarding = false
                     vm.finishOnboarding()
                 },
+                onRequestPhonePermission = onRequestPhonePermission,
                 onRequestAuth = { vm.requestAuth() },
+                onOpenShizuku = { vm.openShizuku() },
+                onGrantWritePermission = { vm.regrantWritePerm() },
+                onRefresh = { vm.refresh() },
                 onToast = { vm.toast(it) }
             )
         }
@@ -436,7 +445,13 @@ fun PanelScreen(vm: PanelViewModel) {
             tone = toastTone,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = if (isSecondary) 28.dp else 104.dp)
+                .padding(
+                    bottom = when {
+                        showOnboarding -> 88.dp
+                        isSecondary -> 28.dp
+                        else -> 104.dp
+                    }
+                )
         )
     }
 }

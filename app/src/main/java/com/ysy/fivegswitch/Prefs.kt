@@ -37,7 +37,6 @@ object Prefs {
     private val K_TAB = intPreferencesKey("tab")
     private val K_LOG_LEVEL = intPreferencesKey("log_level")
     private val K_ONBOARD_DONE = booleanPreferencesKey("onboard_done")
-    private val K_ONBOARD_STEP = intPreferencesKey("onboard_step")
     private val K_INJECT_FAIL = booleanPreferencesKey("inject_fail")
     private val K_INJECT_CODE = intPreferencesKey("inject_code")
     private val K_HISTORY = stringPreferencesKey("history")
@@ -94,8 +93,6 @@ object Prefs {
     fun onboardDone(ctx: Context): Flow<Boolean> = ctx.dataStore.data.map { it[K_ONBOARD_DONE] ?: false }
     suspend fun setOnboardDone(ctx: Context, v: Boolean) { ctx.dataStore.edit { it[K_ONBOARD_DONE] = v } }
 
-    fun onboardStep(ctx: Context): Flow<Int> = ctx.dataStore.data.map { it[K_ONBOARD_STEP] ?: 0 }
-    suspend fun setOnboardStep(ctx: Context, v: Int) { ctx.dataStore.edit { it[K_ONBOARD_STEP] = v } }
 
     // 仅 Debug 诊断用：模拟写入失败的一次性标记与错误码（界面读取并持久化）
     fun injectFail(ctx: Context): Flow<Boolean> = ctx.dataStore.data.map { it[K_INJECT_FAIL] ?: false }

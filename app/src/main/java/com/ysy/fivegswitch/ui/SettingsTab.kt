@@ -3,6 +3,7 @@ package com.ysy.fivegswitch.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,6 +42,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.composables.icons.lucide.Sun
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.BookOpen
@@ -117,6 +120,31 @@ fun SettingsTab(
     }
     // 问题反馈：后台整理诊断信息并生成 Issues 链接，防止重复点击
     var feedbackPreparing by remember { mutableStateOf(false) }
+    // 全局日志未开启时，点「问题反馈」先弹提示（写入步骤日志仅记录在全局日志中）
+    var showFeedbackLogPrompt by remember { mutableStateOf(false) }
+    BackHandler(enabled = showFeedbackLogPrompt) { showFeedbackLogPrompt = false }
+    val launchFeedback: () -> Unit = {
+        if (!feedbackPreparing) {
+            feedbackPreparing = true
+            scope.launch {
+                val payload = try { vm.buildFeedbackPayloadOffMain() } catch (_: Throwable) { null }
+                feedbackPreparing = false
+                if (payload == null) {
+                    vm.toastError(ctx.getString(R.string.feedback_build_failed))
+                } else {
+                    val (url, clip) = payload
+                    // 跳转前先复制完整反馈内容（标题 + 模板 + 诊断信息）：部分 GitHub 客户端不会带入 URL 里的正文，可直接粘贴
+                    copyText(ctx, clip)
+                    if (openInBrowser(ctx, url)) {
+                        vm.toast(ctx.getString(R.string.feedback_opening_copied))
+                    } else {
+                        // 无可用浏览器：已复制到剪贴板，用户可手动粘贴到 GitHub 提交
+                        vm.toastError(ctx.getString(R.string.feedback_copied_fallback))
+                    }
+                }
+            }
+        }
+    }
     val footerLine1 = stringResource(R.string.footer_line1, BuildConfig.VERSION_NAME, buildTime)
     // 页脚第二行按真实运行环境动态生成（不再写死 Shizuku v13 / Android 17）
     val footerLine2 = run {
@@ -494,29 +522,8 @@ fun SettingsTab(
                 iconVector = Lucide.MessageCircle,
                 onClick = {
                     if (!feedbackPreparing) {
-                        feedbackPreparing = true
-                        scope.launch {
-                            val url = try { vm.buildIssueUrlOffMain() } catch (_: Throwable) { null }
-                            val clip = try { vm.buildFeedbackTextOffMain() } catch (_: Throwable) { null }
-                            feedbackPreparing = false
-                            if (url == null) {
-                                vm.toastError(ctx.getString(R.string.feedback_build_failed))
-                            } else {
-                                // 跳转前先复制完整反馈内容（标题 + 模板 + 诊断信息）：部分 GitHub 客户端不会带入 URL 里的正文，可直接粘贴
-                                if (clip != null) copyText(ctx, clip)
-                                if (openInBrowser(ctx, url)) {
-                                    vm.toast(
-                                        if (clip != null) ctx.getString(R.string.feedback_opening_copied)
-                                        else ctx.getString(R.string.feedback_opening)
-                                    )
-                                } else if (clip != null) {
-                                    // 无可用浏览器：已复制到剪贴板，用户可手动粘贴到 GitHub 提交
-                                    vm.toastError(ctx.getString(R.string.feedback_copied_fallback))
-                                } else {
-                                    vm.toastError(ctx.getString(R.string.link_open_failed))
-                                }
-                            }
-                        }
+                        if (state.globalLog) launchFeedback()
+                        else showFeedbackLogPrompt = true
                     }
                 }
             )
@@ -620,6 +627,22 @@ fun SettingsTab(
             )
         }
 
+        // 全局日志未开启提示：可先开启全局日志再反馈，或不开启直接反馈
+        if (showFeedbackLogPrompt) {
+            FeedbackLogPromptDialog(
+                onDismiss = { showFeedbackLogPrompt = false },
+                onOpenAnyway = {
+                    showFeedbackLogPrompt = false
+                    launchFeedback()
+                },
+                onEnableAndOpen = {
+                    showFeedbackLogPrompt = false
+                    vm.setGlobalLog(true)
+                    launchFeedback()
+                }
+            )
+        }
+
         // 版本页脚
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -640,6 +663,94 @@ fun SettingsTab(
                 style = AppText.caption
             )
         }
+    }
+}
+
+/** 问题反馈前提示：全局日志未开启时说明诊断能力边界，可一键开启后再反馈或直接反馈（独立 Dialog 窗口，覆盖底栏与滚动内容） */
+@Composable
+private fun FeedbackLogPromptDialog(
+    onDismiss: () -> Unit,
+    onOpenAnyway: () -> Unit,
+    onEnableAndOpen: () -> Unit
+) {
+    val t = LocalTokens.current
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(t.scrim)
+                .miuixClickable(radius = 0.dp, onClick = onDismiss),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = 32.dp)
+                    .fillMaxWidth()
+                    .widthIn(max = 340.dp)
+                    .clip(RoundedCornerShape(Dim.dialogRadius))
+                    .background(t.card)
+                    .then(if (t.isDark) Modifier.border(1.dp, t.cardStroke, RoundedCornerShape(Dim.dialogRadius)) else Modifier)
+                    .miuixClickable(radius = Dim.dialogRadius) { }
+                    .padding(20.dp)
+            ) {
+                Text(
+                    stringResource(R.string.feedback_log_prompt_title),
+                    color = t.text,
+                    style = AppText.dialogTitle,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.feedback_log_prompt_msg),
+                    color = t.text2,
+                    style = AppText.body
+                )
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    FeedbackPromptAction(
+                        text = stringResource(R.string.feedback_log_open_anyway),
+                        bg = t.badgeBg,
+                        fg = t.text2,
+                        onClick = onOpenAnyway,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FeedbackPromptAction(
+                        text = stringResource(R.string.feedback_log_enable_and_open),
+                        bg = t.primary,
+                        fg = Color.White,
+                        onClick = onEnableAndOpen,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedbackPromptAction(
+    text: String,
+    bg: Color,
+    fg: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val src = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .pressScale(src)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .miuixClickable(role = Role.Button, radius = 12.dp, interactionSource = src, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = fg, style = AppText.button, maxLines = 1, softWrap = false)
     }
 }
 

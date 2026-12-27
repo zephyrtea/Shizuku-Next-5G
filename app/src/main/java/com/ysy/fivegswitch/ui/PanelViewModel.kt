@@ -75,8 +75,6 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
     @Volatile private var authRequesting = false
     private var initializedLogs = false
     private var lastManualActionAt = 0L
-    /** 本次运行内用户主动关闭 / 返回暂缓过的引导（避免 Activity 重建后再次弹出） */
-    @Volatile private var onboardingDismissed = false
 
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
@@ -505,11 +503,13 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
     }
 
     fun setGlobalLog(v: Boolean) {
+        // 先同步内存使能位与 UI 状态：保证「开启并反馈」紧接着生成的诊断能立即读到已开启；
+        // 配置持久化异步写入（DataStore 写盘不阻塞主线程）
+        LogBus.setEnabled(v)
+        _ui.update { it.copy(globalLog = v) }
+        toast(appContext.getString(if (v) R.string.global_log_on_toast else R.string.global_log_off_toast))
         viewModelScope.launch {
-            Prefs.setGlobalLog(appContext, v)
-            LogBus.setEnabled(v)
-            _ui.update { it.copy(globalLog = v) }
-            toast(appContext.getString(if (v) R.string.global_log_on_toast else R.string.global_log_off_toast))
+            try { Prefs.setGlobalLog(appContext, v) } catch (_: Throwable) {}
         }
     }
 
@@ -845,18 +845,20 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
         }
     }
 
-    /** 问题反馈：生成带预置模板 + 诊断信息的 GitHub Issues 新建页链接（不自动提交，失败返回 null） */
-    suspend fun buildIssueUrlOffMain(): String? = withContext(Dispatchers.IO) {
-        buildIssueContent()?.let { UpdateChecker.newIssueUrl(it.first, it.second) }
-    }
-
-    /** 无可用浏览器时的兜底：生成可直接粘贴的反馈标题 + 模板正文（含诊断信息） */
-    suspend fun buildFeedbackTextOffMain(): String? = withContext(Dispatchers.IO) {
-        buildIssueContent()?.let { "标题：${it.first}\n\n${it.second}" }
+    /**
+     * 问题反馈：一次构建同时返回「GitHub Issues 新建链接」与「可粘贴文本（标题 + 模板 + 诊断）」（不自动提交）。
+     * 诊断含设备 / Shizuku / 卡槽摘要 + 5G/4G 切换状态（源头键、AOSP 位图 NR/LTE 位、数据制式、nrState、
+     * 最终判定、最近切换记录、全局日志摘要）；全局日志未开启时由设置页先弹提示。
+     */
+    suspend fun buildFeedbackPayloadOffMain(): Pair<String, String>? = withContext(Dispatchers.IO) {
+        val content = buildIssueContent() ?: return@withContext null
+        UpdateChecker.newIssueUrl(content.first, content.second) to "标题：${content.first}\n\n${content.second}"
     }
 
     private fun buildIssueContent(): Pair<String, String>? = try {
-        Feedback.issueTitle() to Feedback.issueBody(_ui.value)
+        val s = _ui.value
+        val diag = try { DiagReporter.buildIssueDiagnostics(appContext, s) } catch (_: Throwable) { "" }
+        Feedback.issueTitle() to Feedback.issueBody(s, diag)
     } catch (_: Throwable) {
         null
     }
@@ -865,38 +867,21 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
 
     fun appContextForUi(): Context = appContext
 
-    fun pauseOnboarding(step: Int) {
-        onboardingDismissed = true
-        viewModelScope.launch {
-            Prefs.setOnboardStep(appContext, step)
-            toast("已暂停，下次从第 ${step + 1} 步继续")
-        }
-    }
-
-    /** 右上角叉号关闭：保存标记，下次启动不再自动弹出（设置页仍可手动重播引导） */
+    /** 关闭引导（右上角 X / 返回退出）：标记已完成，下次启动不再自动进入（设置页「新手引导」仍可手动重放） */
     fun dismissOnboarding() {
-        onboardingDismissed = true
         viewModelScope.launch {
             Prefs.setOnboardDone(appContext, true)
-            Prefs.setOnboardStep(appContext, 0)
             toast(appContext.getString(R.string.onboarding_closed_toast))
         }
     }
 
+    /** 引导最后一页点「完成」：标记已完成并提示 */
     fun finishOnboarding() {
-        onboardingDismissed = true
         viewModelScope.launch {
             Prefs.setOnboardDone(appContext, true)
-            Prefs.setOnboardStep(appContext, 0)
             toast(appContext.getString(R.string.step_finish_toast))
         }
     }
-
-    fun replayOnboarding() {
-        onboardingDismissed = false
-    }
-
-    fun isOnboardingDismissed(): Boolean = onboardingDismissed
 
     override fun onCleared() {
         clearAuthTimeout()
