@@ -41,8 +41,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.composables.icons.lucide.Sun
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.BookOpen
@@ -72,7 +70,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.net.HttpURLConnection
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -412,11 +409,13 @@ fun SettingsTab(
                 iconVector = Lucide.Sun,
                 onClick = {
                     // 打开系统「电池优化」列表页（不是应用详情页），返回后刷新状态以更新豁免文案
+                    var opened = false
                     try {
                         ctx.startActivity(
                             android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
+                        opened = true
                     } catch (_: Throwable) {
                         try {
                             ctx.startActivity(
@@ -424,8 +423,11 @@ fun SettingsTab(
                                     .setData(android.net.Uri.fromParts("package", ctx.packageName, null))
                                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                             )
+                            opened = true
                         } catch (_: Throwable) {}
                     }
+                    if (opened) vm.toast(ctx.getString(R.string.opening_battery_settings_toast))
+                    else vm.toastError(ctx.getString(R.string.open_settings_failed))
                 }
             )
             ThinDivider()
@@ -501,7 +503,14 @@ fun SettingsTab(
                             } else if (openInBrowser(ctx, url)) {
                                 vm.toast(ctx.getString(R.string.feedback_opening))
                             } else {
-                                vm.toastError(ctx.getString(R.string.link_open_failed))
+                                // 无可用浏览器时合并原「反馈模板复制」能力兜底：复制模板与诊断信息，用户可手动粘贴提交
+                                val txt = try { vm.buildFeedbackTextOffMain() } catch (_: Throwable) { null }
+                                if (txt != null) {
+                                    copyText(ctx, txt)
+                                    vm.toastError(ctx.getString(R.string.feedback_copied_fallback))
+                                } else {
+                                    vm.toastError(ctx.getString(R.string.link_open_failed))
+                                }
                             }
                         }
                     }
@@ -516,7 +525,7 @@ fun SettingsTab(
             )
         }
 
-        // 发现新版本：底部「更新日志」弹窗；点「下载并安装」后切换为「正在下载」进度弹窗，完成后调起系统安装器
+        // 发现新版本：底部「更新日志」BottomSheet；点「下载并安装」后切换为「正在下载」BottomSheet，完成后调起系统安装器
         updateAvailable?.let { info ->
             UpdateLogSheet(
                 info = info,
@@ -529,15 +538,19 @@ fun SettingsTab(
                         downloadInfo = info
                         downloadProgress = 0f
                         downloadJob?.cancel()
+                        try { updateConn[0]?.disconnect() } catch (_: Throwable) {}
+                        updateConn[0] = null
                         val apkName = info.apkName.ifBlank { "shizuku-next-5g-update.apk" }
                             .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                        val dest = File(File(ctx.cacheDir, "update"), apkName)
-                        downloadJob = scope.launch {
+                        var job: Job? = null
+                        job = scope.launch {
                             try {
-                                withContext(Dispatchers.IO) {
+                                // 统一下载到 Download/双卡5G开关/（MediaStore），全新完整下载、不续传；取消 / 失败自动清理
+                                val apkUri = withContext(Dispatchers.IO) {
                                     UpdateDownloader.download(
+                                        ctx = ctx.applicationContext,
                                         url = info.apkUrl,
-                                        dest = dest,
+                                        destName = apkName,
                                         expectedSize = info.apkSize,
                                         onConnection = { updateConn[0] = it }
                                     ) { done, total ->
@@ -545,43 +558,49 @@ fun SettingsTab(
                                         withContext(Dispatchers.Main) { downloadProgress = frac }
                                     }
                                 }
-                                // 校验下载结果确为本应用的有效安装包，避免把错误内容交给系统安装器
-                                val valid = withContext(Dispatchers.IO) {
-                                    val archive = ctx.packageManager.getPackageArchiveInfo(dest.absolutePath, 0)
-                                    archive?.packageName == ctx.packageName && dest.length() > 0L
-                                }
-                                if (!valid) {
-                                    dest.delete()
+                                if (downloadJob === job) {
                                     downloadInfo = null
-                                    vm.toastError(ctx.getString(R.string.update_apk_invalid))
-                                    return@launch
-                                }
-                                downloadInfo = null
-                                vm.toast(ctx.getString(R.string.update_download_done_toast))
-                                if (!installDownloadedApk(ctx, dest)) {
-                                    vm.toastError(ctx.getString(R.string.update_install_failed))
+                                    vm.toast(ctx.getString(R.string.update_download_done_toast))
+                                    if (!installDownloadedApk(ctx, apkUri)) {
+                                        vm.toastError(ctx.getString(R.string.update_install_failed))
+                                    }
                                 }
                             } catch (ce: CancellationException) {
-                                // 用户取消：半成品由下载器清理，不弹错误提示
+                                // 用户取消 / 退出：下载器已删除未完成的 MediaStore 记录与文件，不弹错误提示
                                 throw ce
+                            } catch (e: UpdateDownloader.InvalidApkException) {
+                                currentCoroutineContext().ensureActive()
+                                if (downloadJob === job) {
+                                    downloadInfo = null
+                                    vm.toastError(ctx.getString(R.string.update_apk_invalid))
+                                }
                             } catch (e: UpdateDownloader.DownloadException) {
                                 currentCoroutineContext().ensureActive()
-                                downloadInfo = null
-                                vm.toastError(ctx.getString(R.string.update_download_failed, e.reason))
+                                if (downloadJob === job) {
+                                    downloadInfo = null
+                                    vm.toastError(ctx.getString(R.string.update_download_failed, e.reason))
+                                }
                             } catch (e: Throwable) {
                                 currentCoroutineContext().ensureActive()
-                                downloadInfo = null
-                                vm.toastError(ctx.getString(R.string.update_download_failed, "网络异常，请稍后重试"))
+                                if (downloadJob === job) {
+                                    downloadInfo = null
+                                    vm.toastError(ctx.getString(R.string.update_download_failed, "网络异常，请稍后重试"))
+                                }
                             } finally {
-                                updateConn[0] = null
-                                downloadJob = null
+                                // 旧任务收尾时不覆盖新任务写入的全局引用，避免取消后立刻重试产生竞态
+                                if (downloadJob === job) {
+                                    try { updateConn[0]?.disconnect() } catch (_: Throwable) {}
+                                    updateConn[0] = null
+                                    downloadJob = null
+                                }
                             }
                         }
+                        downloadJob = job
                     }
                 }
             )
         }
-        // 下载进度弹窗：取消即中断下载并清理缓存中的半成品
+        // 下载进度 BottomSheet：取消即中断下载、清理 Download/双卡5G开关/ 中的未完成文件并停留在设置页
         downloadInfo?.let { info ->
             UpdateDownloadSheet(
                 version = info.latestVersion,
@@ -592,6 +611,7 @@ fun SettingsTab(
                     try { updateConn[0]?.disconnect() } catch (_: Throwable) {}
                     updateConn[0] = null
                     downloadInfo = null
+                    vm.toast(ctx.getString(R.string.update_download_cancelled))
                 }
             )
         }
@@ -619,17 +639,19 @@ fun SettingsTab(
     }
 }
 
-/** 关于与反馈独立页：原折叠块内全部信息迁移至此（机型 / 磁贴名 / 版本 / 运行环境 / 隐私协议 / 开源许可 / 反馈模板） */@Composable
+/**
+ * 关于应用独立页（纯信息页）：机型 / 磁贴名 / 版本 / 运行环境 / 隐私协议 / 开源许可。
+ * 反馈能力已统一合并至设置页「问题反馈」单一入口（打开 GitHub Issues 并自动带入模板与诊断信息），
+ * 不再在此页重复提供「反馈模板」按钮，避免同一能力两处入口、文案与诊断字段不一致。
+ */
+@Composable
 fun AboutScreen(
     state: UiState,
-    vm: PanelViewModel,
     onBack: () -> Unit,
     onOpenPrivacy: () -> Unit
 ) {
     val t = LocalTokens.current
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val copiedMsg = stringResource(R.string.copied)
     val defaultTile = stringResource(R.string.tile_default_label)
     val tileName = state.tileLabel.ifEmpty { defaultTile }
     val buildTime = remember { buildTimeOf(ctx) }
@@ -703,24 +725,6 @@ fun AboutScreen(
                     InfoRow(
                         label = stringResource(R.string.about_license_label),
                         value = stringResource(R.string.about_license_value)
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    SoftButton(
-                        text = stringResource(R.string.feedback_template),
-                        iconVector = Lucide.MessageCircle,
-                        onClick = {
-                            // 诊断信息含多次 shell 探测：在 IO 线程构建后再复制，避免主线程卡顿
-                            scope.launch {
-                                val txt = try { vm.buildFeedbackOffMain() } catch (_: Throwable) { "" }
-                                if (txt.isNotEmpty()) {
-                                    copyText(ctx, txt)
-                                    vm.toast(copiedMsg)
-                                } else {
-                                    vm.toastError(ctx.getString(R.string.diag_build_failed))
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }

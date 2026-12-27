@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius as DrawCorner
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -607,15 +608,20 @@ fun InfoRow(label: String, value: String, valueColor: Color? = null, onClick: ((
     }
 }
 
+/** 全局 Toast 统一配色：纯白底 + 深色文字，任何主题 / 提示类型下都保证清晰可读 */
+private val ToastBg = Color.White
+private val ToastFg = Color(0xFF1F2329)
+private val ToastOkIcon = Color(0xFF188038)
+private val ToastErrIcon = Color(0xFFD93025)
+
 /**
- * 全局提示条（Toast）：贴合原型的底部短提示
- *  - tone 0：深色半透明底白字（普通提示）
- *  - tone 1：绿色底白字（成功）
- *  - tone 2：红色底白字（失败）
+ * 全局提示条（Toast）：统一白底 + 深色文字 + 细描边与轻阴影，在浅色页面与深色页面上都清晰可读。
+ *  - tone 0：普通提示（无图标）
+ *  - tone 1：成功提示（仅左侧绿色对勾图标区分语义，底色与文字仍与全部 Toast 一致）
+ *  - tone 2：失败提示（仅左侧红色感叹号图标区分语义）
  */
 @Composable
 fun MiuixToastHost(text: String?, tone: Int = 0, modifier: Modifier = Modifier) {
-    val t = LocalTokens.current
     AnimatedVisibility(
         visible = text != null,
         enter = fadeIn(animationSpec = tween(140)),
@@ -628,26 +634,31 @@ fun MiuixToastHost(text: String?, tone: Int = 0, modifier: Modifier = Modifier) 
             shown = text
             shownTone = tone
         }
+        val shape = RoundedCornerShape(12.dp)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .widthIn(max = 300.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(
-                    when (shownTone) {
-                        1 -> t.toastOkBg
-                        2 -> t.toastErrBg
-                        else -> t.toastNeutralBg
-                    }
-                )
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .shadow(6.dp, shape)
+                .clip(shape)
+                .background(ToastBg)
+                .border(1.dp, Color(0x14000000), shape)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
+            if (shownTone == 1 || shownTone == 2) {
+                AppIconVector(
+                    vector = if (shownTone == 1) Lucide.CircleCheck else Lucide.CircleAlert,
+                    tint = if (shownTone == 1) ToastOkIcon else ToastErrIcon,
+                    size = 16.dp
+                )
+                Spacer(Modifier.width(7.dp))
+            }
             Text(
                 shown,
-                color = Color.White,
-                style = AppText.bodySmall,
-                textAlign = TextAlign.Center,
-                maxLines = 2
+                color = ToastFg,
+                style = AppText.bodySmall.copy(fontWeight = FontWeight.Medium),
+                textAlign = TextAlign.Start,
+                maxLines = 3
             )
         }
     }

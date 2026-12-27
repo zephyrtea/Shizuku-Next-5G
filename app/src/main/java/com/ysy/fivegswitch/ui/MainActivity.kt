@@ -176,6 +176,8 @@ class MainActivity : ComponentActivity() {
         try { Shizuku.removeRequestPermissionResultListener(permissionListener) } catch (_: Throwable) {}
         try { Shizuku.removeBinderDeadListener(binderDeadListener) } catch (_: Throwable) {}
         try { Shizuku.removeBinderReceivedListener(binderReceivedListener) } catch (_: Throwable) {}
+        // 退出 / 销毁界面时清理尚未完成的更新下载记录（正常取消由下载器协程清理，此处为同步兜底）
+        try { com.ysy.fivegswitch.data.AppStorage.cleanupPendingUpdateApks(this) } catch (_: Throwable) {}
         super.onDestroy()
     }
 }

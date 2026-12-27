@@ -150,7 +150,10 @@ fun PanelScreen(vm: PanelViewModel) {
     BackHandler(enabled = showDiag) { showDiag = false }
     BackHandler(enabled = guideSection >= 0) { guideSection = -1 }
     BackHandler(enabled = showAbout && !showPrivacy) { showAbout = false }
-    BackHandler(enabled = showPrivacy) { showPrivacy = false }
+    BackHandler(enabled = showPrivacy) {
+        showPrivacy = false
+        vm.toast(ctx.getString(R.string.dialog_closed_toast))
+    }
     BackHandler(enabled = showRename) { showRename = false }
     BackHandler(enabled = showOnboarding) { showOnboarding = false; vm.pauseOnboarding(onboardStep) }
 
@@ -240,7 +243,6 @@ fun PanelScreen(vm: PanelViewModel) {
             } else if (showAbout) {
                 AboutScreen(
                     state = state,
-                    vm = vm,
                     onBack = { showAbout = false },
                     onOpenPrivacy = { showPrivacy = true }
                 )

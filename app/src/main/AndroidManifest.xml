@@ -109,16 +109,8 @@
             android:exported="false"
             android:process=":usvc" />
 
-        <!-- 更新安装包共享：把 cache/update 下已下载的 APK 以 content:// 形式交给系统安装器 -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
+        <!-- 更新安装包下载到 Download/双卡5G开关/（MediaStore Downloads），完成后直接用 content:// 交给系统安装器，
+             不再需要应用私有缓存目录与 FileProvider -->
 
         <!-- Shizuku 初始化 Provider -->
         <provider

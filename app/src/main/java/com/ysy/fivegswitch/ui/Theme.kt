@@ -179,7 +179,6 @@ data class Tokens(
     val lvOkBg: Color, val lvWarnBg: Color, val lvErrBg: Color,
     val surface2: Color, val surface2Stroke: Color, val badgeBg: Color,
     val danger: Color,
-    val toastNeutralBg: Color, val toastOkBg: Color, val toastErrBg: Color,
     val switchOff: Color, val switchOnTrackA: Color, val switchOnTrackB: Color,
     val statusOk: Color,
     val scrim: Color
@@ -210,9 +209,6 @@ data class Tokens(
             surface2Stroke = if (dark) Color(0xFF33363B) else Color(0xFFE9ECF0),
             badgeBg = if (dark) Color(0xFF2E3136) else Color(0xFFEEF0F3),
             danger = if (dark) Color(0xFFF26A6F) else Color(0xFFE5484D),
-            toastNeutralBg = Color(0xEB14161A),
-            toastOkBg = Color(0xFF2EA15A),
-            toastErrBg = Color(0xFFE5484D),
             switchOff = if (dark) Color(0xFF3A3A3C) else Color(0xFFDDDDDD),
             switchOnTrackA = c.primary, switchOnTrackB = c.primary,
             statusOk = c.onBackgroundVariant,

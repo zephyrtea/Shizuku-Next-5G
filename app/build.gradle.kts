@@ -13,8 +13,8 @@ android {
         applicationId = "com.tool.dualsim5g"
         minSdk = 30
         targetSdk = 37
-        versionCode = 60
-        versionName = "1.7.0"
+        versionCode = 61
+        versionName = "1.7.1"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -36,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -45,16 +45,86 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.content.FileProvider
 import com.ysy.fivegswitch.R
 import com.ysy.fivegswitch.data.UpdateChecker
-import java.io.File
 
-private val SHEET_SHAPE = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-private val SHEET_MAX_FRACTION = 0.78f
+/** 底部 BottomSheet 统一规格：悬浮卡片（四角圆角）+ 左右 / 底边留白，不紧贴屏幕底边 */
+private val SHEET_SHAPE = RoundedCornerShape(24.dp)
+private val SHEET_MAX_FRACTION = 0.76f
+private val SHEET_SIDE_MARGIN = 12.dp
+private val SHEET_BOTTOM_MARGIN = 12.dp
 
 /**
- * 更新日志底部弹窗（对齐屏幕底部、仅上方大圆角）：
+ * 底部 BottomSheet 共用容器（更新日志与下载进度完全一致的边距与圆角样式）：
+ * 全屏遮罩 + 底部悬浮卡片；卡片底部额外保留 navigationBarsPadding + SHEET_BOTTOM_MARGIN，
+ * 左右各留 SHEET_SIDE_MARGIN，点击遮罩或系统返回键视为取消。
+ */
+@Composable
+private fun UpdateBottomSheet(
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val t = LocalTokens.current
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * SHEET_MAX_FRACTION).dp
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(t.scrim)
+                .miuixClickable(radius = 0.dp, onClick = onDismiss),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SHEET_SIDE_MARGIN)
+                    .navigationBarsPadding()
+                    .padding(bottom = SHEET_BOTTOM_MARGIN)
+                    .heightIn(max = maxHeight)
+                    .clip(SHEET_SHAPE)
+                    .background(t.card)
+                    .then(if (t.isDark) Modifier.border(1.dp, t.cardStroke, SHEET_SHAPE) else Modifier)
+                    .miuixClickable(radius = 0.dp) { },
+                content = content
+            )
+        }
+    }
+}
+
+/** 底部操作按钮行：两个弹窗共用同一内外边距（左右 20dp / 底部 18dp），保持节奏一致 */
+@Composable
+private fun SheetActions(
+    cancelText: String,
+    confirmText: String,
+    confirmEnabled: Boolean,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 18.dp)
+    ) {
+        SoftButton(
+            text = cancelText,
+            onClick = onCancel,
+            modifier = Modifier.weight(1f)
+        )
+        PrimaryButton(
+            text = confirmText,
+            enabled = confirmEnabled,
+            onClick = onConfirm,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+/**
+ * 更新日志底部 BottomSheet：
  * 标题「更新日志」+ 副标题「v最新 · 当前 v本地」；内滚区展示版本号、日期与 Release 更新日志；
  * 底部固定「取消」「下载并安装」两个按钮。
  */
@@ -65,111 +135,78 @@ fun UpdateLogSheet(
     onInstall: () -> Unit
 ) {
     val t = LocalTokens.current
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * SHEET_MAX_FRACTION).dp
-    Dialog(
-        onDismissRequest = onCancel,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        Box(
+    UpdateBottomSheet(onDismiss = onCancel) {
+        // 固定头部：标题 + 版本对比
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .fillMaxSize()
-                .background(t.scrim)
-                .miuixClickable(radius = 0.dp, onClick = onCancel),
-            contentAlignment = Alignment.BottomCenter
+                .fillMaxWidth()
+                .padding(top = 22.dp, bottom = 14.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = maxHeight)
-                    .clip(SHEET_SHAPE)
-                    .background(t.card)
-                    .then(if (t.isDark) Modifier.border(1.dp, t.cardStroke, SHEET_SHAPE) else Modifier)
-                    .miuixClickable(radius = 0.dp) { }
-            ) {
-                // 固定头部：标题 + 版本对比
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 22.dp, bottom = 14.dp)
-                ) {
-                    Text(
-                        stringResource(R.string.update_log_title),
-                        color = t.text,
-                        style = AppText.dialogTitle
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        stringResource(R.string.update_log_subtitle, info.latestVersion, info.currentVersion),
-                        color = t.text2,
-                        style = AppText.body
-                    )
-                }
-                // 可滚动的更新日志正文
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 22.dp)
-                ) {
-                    Text(
-                        stringResource(R.string.update_log_version, info.latestVersion),
-                        color = t.text,
-                        style = AppText.pageTitle
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    ThinDivider()
-                    Spacer(Modifier.height(10.dp))
-                    if (info.publishedDate.isNotBlank()) {
-                        Text(
-                            stringResource(
-                                R.string.update_log_date_fmt,
-                                UpdateChecker.normalizeVersion(info.latestVersion),
-                                info.publishedDate
-                            ),
-                            color = t.text2,
-                            style = AppText.bodySmall
-                        )
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    if (info.notes.isBlank()) {
-                        Text(
-                            stringResource(R.string.update_log_empty),
-                            color = t.text2,
-                            style = AppText.body
-                        )
-                    } else {
-                        ReleaseNotesBody(info.notes)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                // 固定底部按钮：取消 / 下载并安装（让出系统导航栏区域）
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 22.dp, vertical = 14.dp)
-                        .navigationBarsPadding()
-                ) {
-                    SoftButton(
-                        text = stringResource(R.string.update_log_cancel),
-                        onClick = onCancel,
-                        modifier = Modifier.weight(1f)
-                    )
-                    PrimaryButton(
-                        text = stringResource(R.string.update_log_install),
-                        onClick = onInstall,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+            Text(
+                stringResource(R.string.update_log_title),
+                color = t.text,
+                style = AppText.dialogTitle
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.update_log_subtitle, info.latestVersion, info.currentVersion),
+                color = t.text2,
+                style = AppText.body
+            )
         }
+        // 可滚动的更新日志正文
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+        ) {
+            Text(
+                stringResource(R.string.update_log_version, info.latestVersion),
+                color = t.text,
+                style = AppText.pageTitle
+            )
+            Spacer(Modifier.height(8.dp))
+            ThinDivider()
+            Spacer(Modifier.height(10.dp))
+            if (info.publishedDate.isNotBlank()) {
+                Text(
+                    stringResource(
+                        R.string.update_log_date_fmt,
+                        UpdateChecker.normalizeVersion(info.latestVersion),
+                        info.publishedDate
+                    ),
+                    color = t.text2,
+                    style = AppText.bodySmall
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+            if (info.notes.isBlank()) {
+                Text(
+                    stringResource(R.string.update_log_empty),
+                    color = t.text2,
+                    style = AppText.body
+                )
+            } else {
+                ReleaseNotesBody(info.notes)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        SheetActions(
+            cancelText = stringResource(R.string.update_log_cancel),
+            confirmText = stringResource(R.string.update_log_install),
+            confirmEnabled = true,
+            onCancel = onCancel,
+            onConfirm = onInstall
+        )
     }
 }
 
 /**
- * 下载进度底部弹窗：标题「正在下载」+ 版本号 + 进度条 + 「取消」「下载中」按钮。
+ * 下载进度底部 BottomSheet（与更新日志弹窗共用 UpdateBottomSheet 与 SheetActions，边距样式一致）：
+ * 标题「正在下载」+ 版本号 + 进度条 + 「取消」「下载中」按钮。
  * progress 为 null 时展示不确定进度动画（总大小未知）。
  */
 @Composable
@@ -179,62 +216,35 @@ fun UpdateDownloadSheet(
     onCancel: () -> Unit
 ) {
     val t = LocalTokens.current
-    Dialog(
-        onDismissRequest = onCancel,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        Box(
+    UpdateBottomSheet(onDismiss = onCancel) {
+        Spacer(Modifier.height(24.dp))
+        Text(
+            stringResource(R.string.update_download_title),
+            color = t.text,
+            style = AppText.dialogTitle,
             modifier = Modifier
-                .fillMaxSize()
-                .background(t.scrim)
-                .miuixClickable(radius = 0.dp, onClick = onCancel),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(SHEET_SHAPE)
-                    .background(t.card)
-                    .then(if (t.isDark) Modifier.border(1.dp, t.cardStroke, SHEET_SHAPE) else Modifier)
-                    .miuixClickable(radius = 0.dp) { }
-            ) {
-                Spacer(Modifier.height(24.dp))
-                Text(
-                    stringResource(R.string.update_download_title),
-                    color = t.text,
-                    style = AppText.dialogTitle
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    stringResource(R.string.update_download_version, version),
-                    color = t.text,
-                    style = AppText.rowTitle
-                )
-                Spacer(Modifier.height(18.dp))
-                UpdateProgressBar(progress)
-                Spacer(Modifier.height(22.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 22.dp, vertical = 14.dp)
-                        .navigationBarsPadding()
-                ) {
-                    SoftButton(
-                        text = stringResource(R.string.update_download_cancel),
-                        onClick = onCancel,
-                        modifier = Modifier.weight(1f)
-                    )
-                    PrimaryButton(
-                        text = stringResource(R.string.update_download_running),
-                        enabled = false,
-                        onClick = { },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            stringResource(R.string.update_download_version, version),
+            color = t.text,
+            style = AppText.rowTitle,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+        )
+        Spacer(Modifier.height(18.dp))
+        UpdateProgressBar(progress)
+        Spacer(Modifier.height(22.dp))
+        SheetActions(
+            cancelText = stringResource(R.string.update_download_cancel),
+            confirmText = stringResource(R.string.update_download_running),
+            confirmEnabled = false,
+            onCancel = onCancel,
+            onConfirm = { }
+        )
     }
 }
 
@@ -245,7 +255,7 @@ private fun UpdateProgressBar(progress: Float?) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 22.dp)
+            .padding(horizontal = 20.dp)
             .height(6.dp)
             .clip(RoundedCornerShape(3.dp))
             .background(t.btnBg)
@@ -376,9 +386,8 @@ private fun appendInline(b: AnnotatedString.Builder, raw: String) {
     flush()
 }
 
-/** 用 FileProvider 把已下载到 cache/update 的 APK 以 content:// 交给系统安装器；失败返回 false */
-internal fun installDownloadedApk(ctx: Context, file: File): Boolean = try {
-    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+/** 把已下载到 Download/双卡5G开关/ 的 APK（MediaStore content://）交给系统安装器；失败返回 false */
+internal fun installDownloadedApk(ctx: Context, uri: Uri): Boolean = try {
     val intent = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(uri, "application/vnd.android.package-archive")
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

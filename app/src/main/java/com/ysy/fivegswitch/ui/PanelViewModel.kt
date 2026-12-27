@@ -135,6 +135,7 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
         phonePermKnown = true
         _ui.update { it.copy(phonePermGranted = granted) }
         if (!granted) toast(appContext.getString(R.string.perm_denied_toast))
+        else toast(appContext.getString(R.string.phone_perm_granted_toast))
         viewModelScope.launch {
             LogBus.cmd(if (granted) "已授予「电话」权限" else "未授予「电话」权限（仅可读取受限状态）")
             refreshNow()
@@ -390,6 +391,7 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             appContext.startActivity(intent)
+            toast(appContext.getString(R.string.opening_shizuku_toast))
         } catch (_: Throwable) {
             toast(appContext.getString(R.string.open_shizuku_failed))
         }
@@ -434,12 +436,14 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
             if (granted) {
                 _ui.update { it.copy(authState = AuthState.GRANTED) }
                 LogBus.ok("Shizuku 授权成功")
+                toastSuccess(appContext.getString(R.string.auth_granted_toast))
                 UserServiceClient.resetFailure()
                 UserServiceClient.warmup(appContext)
                 refreshNow()
             } else {
                 _ui.update { it.copy(authState = AuthState.DENIED) }
                 LogBus.err("Shizuku 授权被拒绝")
+                toastError(appContext.getString(R.string.auth_denied_toast))
             }
         }
     }
@@ -841,21 +845,20 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
         }
     }
 
-    /** 反馈模板（含诊断信息）：在 IO 线程构建，避免主线程执行 shell 探测 */
-    suspend fun buildFeedbackOffMain(): String = withContext(Dispatchers.IO) {
-        buildString {
-            append("现象：\n步骤：\n期望：\n实际：\n\n--- 诊断信息 ---\n")
-            append(buildDiagnosticsReport().text)
-        }
-    }
-
     /** 问题反馈：生成带预置模板 + 诊断信息的 GitHub Issues 新建页链接（不自动提交，失败返回 null） */
     suspend fun buildIssueUrlOffMain(): String? = withContext(Dispatchers.IO) {
-        try {
-            UpdateChecker.newIssueUrl(Feedback.issueTitle(), Feedback.issueBody(_ui.value))
-        } catch (_: Throwable) {
-            null
-        }
+        buildIssueContent()?.let { UpdateChecker.newIssueUrl(it.first, it.second) }
+    }
+
+    /** 无可用浏览器时的兜底：生成可直接粘贴的反馈标题 + 模板正文（含诊断信息） */
+    suspend fun buildFeedbackTextOffMain(): String? = withContext(Dispatchers.IO) {
+        buildIssueContent()?.let { "标题：${it.first}\n\n${it.second}" }
+    }
+
+    private fun buildIssueContent(): Pair<String, String>? = try {
+        Feedback.issueTitle() to Feedback.issueBody(_ui.value)
+    } catch (_: Throwable) {
+        null
     }
 
     fun requestSyncTile() = NrTileService.requestSync(appContext)
@@ -876,6 +879,7 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
         viewModelScope.launch {
             Prefs.setOnboardDone(appContext, true)
             Prefs.setOnboardStep(appContext, 0)
+            toast(appContext.getString(R.string.onboarding_closed_toast))
         }
     }
 

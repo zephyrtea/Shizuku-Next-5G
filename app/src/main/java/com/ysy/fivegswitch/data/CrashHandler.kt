@@ -9,7 +9,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 全局异常兜底：未捕获异常写入 Download/双卡5G开关-崩溃-时间.txt（最多保留 3 份），
+ * 全局异常兜底：未捕获异常经 exportText 写入 Download/双卡5G开关/双卡5G开关-崩溃-时间.txt（最多保留 3 份），
  * 再交给系统默认处理器，避免静默闪退、方便定位。
  */
 object CrashHandler {
