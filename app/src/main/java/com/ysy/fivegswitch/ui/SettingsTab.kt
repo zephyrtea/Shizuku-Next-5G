@@ -497,16 +497,20 @@ fun SettingsTab(
                         feedbackPreparing = true
                         scope.launch {
                             val url = try { vm.buildIssueUrlOffMain() } catch (_: Throwable) { null }
+                            val clip = try { vm.buildFeedbackTextOffMain() } catch (_: Throwable) { null }
                             feedbackPreparing = false
                             if (url == null) {
                                 vm.toastError(ctx.getString(R.string.feedback_build_failed))
-                            } else if (openInBrowser(ctx, url)) {
-                                vm.toast(ctx.getString(R.string.feedback_opening))
                             } else {
-                                // 无可用浏览器时合并原「反馈模板复制」能力兜底：复制模板与诊断信息，用户可手动粘贴提交
-                                val txt = try { vm.buildFeedbackTextOffMain() } catch (_: Throwable) { null }
-                                if (txt != null) {
-                                    copyText(ctx, txt)
+                                // 跳转前先复制完整反馈内容（标题 + 模板 + 诊断信息）：部分 GitHub 客户端不会带入 URL 里的正文，可直接粘贴
+                                if (clip != null) copyText(ctx, clip)
+                                if (openInBrowser(ctx, url)) {
+                                    vm.toast(
+                                        if (clip != null) ctx.getString(R.string.feedback_opening_copied)
+                                        else ctx.getString(R.string.feedback_opening)
+                                    )
+                                } else if (clip != null) {
+                                    // 无可用浏览器：已复制到剪贴板，用户可手动粘贴到 GitHub 提交
                                     vm.toastError(ctx.getString(R.string.feedback_copied_fallback))
                                 } else {
                                     vm.toastError(ctx.getString(R.string.link_open_failed))

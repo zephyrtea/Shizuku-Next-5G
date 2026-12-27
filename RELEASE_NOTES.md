@@ -1,8 +1,19 @@
-# Shizuku-Next-5G v1.7.2 · 交互整改与弹窗样式对齐
+# Shizuku-Next-5G v1.7.3 · 问题反馈复制诊断信息与提示完善
 
 > 基于 Shizuku、免 root 的双卡 5G 独立开关。无需桌面图标，在面板或控制中心磁贴里分别控制卡 1 / 卡 2 的 5G 开关。
 
-在 v1.7.1 基础上完成弹窗样式对齐（更新日志与下载进度两个底部 BottomSheet 按参考截图重排）；v1.7.1 的交互与体验整改全部保留：合并重复的反馈入口、统一下载与日志文件目录、更新下载不续传且取消 / 失败 / 退出即清理、更新弹窗改为底部 BottomSheet 并保留边距、全应用补充操作反馈并统一白底深字 Toast、重绘应用图标（纯白底 + 深灰偏蓝黑 5G）；写入核心、磁贴逻辑与其他 UI 保持不变。状态栏快捷磁贴图标未改动。
+在 v1.7.2 基础上补充问题反馈的剪贴板兜底与提示：点「问题反馈」时先把标题、模板与诊断信息写入剪贴板，再打开 GitHub Issues，并 Toast 说明可粘贴；v1.7.2 的弹窗样式对齐（更新日志与下载进度两个底部 BottomSheet 按参考截图重排）与 v1.7.1 的整改全部保留；v1.7.1 的交互与体验整改全部保留：合并重复的反馈入口、统一下载与日志文件目录、更新下载不续传且取消 / 失败 / 退出即清理、更新弹窗改为底部 BottomSheet 并保留边距、全应用补充操作反馈并统一白底深字 Toast、重绘应用图标（纯白底 + 深灰偏蓝黑 5G）；写入核心、磁贴逻辑与其他 UI 保持不变。状态栏快捷磁贴图标未改动。
+
+---
+
+## v1.7.3 更新（问题反馈复制诊断信息）
+
+- **点「问题反馈」即复制完整反馈内容到剪贴板**：复制内容为「标题：… + 预置模板 + 诊断信息（设备型号 / Android 版本 / Shizuku 状态 / SIM 卡槽 / App 版本）」，部分 GitHub 客户端（如 GitHub Android App 选择「问题类型」后）可能不带入 URL 里的正文，此时长按正文粘贴即可补齐。
+- **提示文案**：有浏览器时 Toast「已打开 GitHub Issues；诊断信息已复制到剪贴板，若正文未自动带入可长按粘贴」；无浏览器时 Toast「未找到浏览器，已复制反馈内容与诊断信息，可粘贴到 GitHub 提交」。
+- **设置页副标题**更新为「前往 GitHub Issues 提交，自动带入并复制诊断信息」。
+- 仅改动 `ui/SettingsTab.kt` 与 `strings.xml` 文案，其余 UI 与业务逻辑不变。
+- 真机（MIX 2S）验证：点「问题反馈」后系统剪贴板读取弹窗中可见剪贴板内容以「标题：[问题反馈] MIX 2S Emerald Edition · Android 13…」开头；临时停用浏览器时应用内弹出白底深字 Toast（红色感叹号）「未找到浏览器，已复制反馈内容与诊断信息，可粘贴到 GitHub 提交」。
+- 最终 APK：1,575,271 字节，versionCode 63 / versionName 1.7.3，SHA-256 `44b175d06040786798dd287e03fc7513289af5365eb11b9edee7da91e3003084`。
 
 ---
 
@@ -65,16 +76,16 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 文件 | `Shizuku-Next-5G-v1.7.2-release.apk`（另附 `双卡5G开关-v1.7.2-release.apk` 同内容） |
-| 大小 | 1,575,071 字节（约 1.5 MB） |
-| SHA-256 | `495cf81417e9c2d747439ace2fb5d50098dae5d947efd8506b39f383801bd08f` |
+| 文件 | `Shizuku-Next-5G-v1.7.3-release.apk`（另附 `双卡5G开关-v1.7.3-release.apk` 同内容） |
+| 大小 | 1,575,271 字节（约 1.5 MB） |
+| SHA-256 | `44b175d06040786798dd287e03fc7513289af5365eb11b9edee7da91e3003084` |
 | 架构 | arm64-v8a |
-| 版本 | versionCode 62 / versionName 1.7.2 |
+| 版本 | versionCode 63 / versionName 1.7.3 |
 | 包名 | `com.tool.dualsim5g`（与 v1.7.0 同签名，可直接覆盖安装） |
 | 最低 / 目标 | minSdk 30（Android 11）/ targetSdk 37 |
 
 ```bash
-adb install -r Shizuku-Next-5G-v1.7.2-release.apk
+adb install -r Shizuku-Next-5G-v1.7.3-release.apk
 ```
 
 升级前若已授权 Shizuku / 已开启「安装未知应用」，覆盖安装后偏好与授权保留。
@@ -83,6 +94,7 @@ adb install -r Shizuku-Next-5G-v1.7.2-release.apk
 
 ## 验证
 
+- v1.7.3：点「问题反馈」后剪贴板已写入「标题 + 模板 + 诊断信息」（系统剪贴板读取弹窗可见内容）；停用浏览器时应用内 Toast「未找到浏览器，已复制反馈内容与诊断信息，可粘贴到 GitHub 提交」正常显示。
 - `assembleRelease` 通过，APK 1,575,071 字节，versionCode 61 / versionName 1.7.1，SHA-256 `495cf81417e9c2d747439ace2fb5d50098dae5d947efd8506b39f383801bd08f`。
 - MIX 2S（Android 13 / MIUI 14）实测：
   - 设置页「关于」分组为 检查更新 / 问题反馈 / 关于应用；「关于应用」页无「反馈模板」按钮；检查更新提示白底深字「已是最新版 v1.7.1」。
