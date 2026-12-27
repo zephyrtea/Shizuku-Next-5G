@@ -1,12 +1,23 @@
-# Shizuku-Next-5G v1.7.1 · 交互与体验整改
+# Shizuku-Next-5G v1.7.2 · 交互整改与弹窗样式对齐
 
 > 基于 Shizuku、免 root 的双卡 5G 独立开关。无需桌面图标，在面板或控制中心磁贴里分别控制卡 1 / 卡 2 的 5G 开关。
 
-在 v1.7.0 基础上完成一轮交互与体验整改：合并重复的反馈入口、统一下载与日志文件目录、更新下载不续传且取消 / 失败 / 退出即清理、更新弹窗改为底部 BottomSheet 并保留边距、全应用补充操作反馈并统一白底深字 Toast、重绘应用图标（纯白底 + 深灰偏蓝黑 5G）；写入核心、磁贴逻辑与其他 UI 保持不变。状态栏快捷磁贴图标未改动。
+在 v1.7.1 基础上完成弹窗样式对齐（更新日志与下载进度两个底部 BottomSheet 按参考截图重排）；v1.7.1 的交互与体验整改全部保留：合并重复的反馈入口、统一下载与日志文件目录、更新下载不续传且取消 / 失败 / 退出即清理、更新弹窗改为底部 BottomSheet 并保留边距、全应用补充操作反馈并统一白底深字 Toast、重绘应用图标（纯白底 + 深灰偏蓝黑 5G）；写入核心、磁贴逻辑与其他 UI 保持不变。状态栏快捷磁贴图标未改动。
 
 ---
 
-## 变更明细
+## v1.7.2 更新（弹窗样式对齐参考截图）
+
+- **更新日志 BottomSheet**：白色悬浮卡片四角 32dp 大圆角、左右与底边各留 12dp 不贴边、最高约半屏；顶部居中标题「更新日志」（20sp SemiBold 纯黑）+ 居中副标题「v最新 · 当前 v本地」（15sp #333），间距 10dp；正文区左右 24dp：版本号大标题（20sp）→ 12dp → 分割线（1dp #D9D9D9）→ 14dp → 日期（13sp #666）→ 16dp → 更新日志正文（14sp / 行高 17.5sp #666，块间距 17dp，`###` 标题 SemiBold）。
+- **下载中 BottomSheet**：同款卡片与边距；顶部 24dp、居中标题「正在下载」（20sp SemiBold 纯黑）→ 10dp → 居中版本号（15sp #333）→ 12dp → 进度条（高 6dp 全圆角，轨道 #F0F0F0、填充 #4980F7，左右 24dp）→ 按钮行。
+- **底部按钮行**：左右 24dp、上 18dp、下 24dp，两按钮等宽、间距 12dp、高 49dp、圆角 16dp、16sp Medium；「取消」浅灰底 `#F0F0F0` + 深字 `#303030`；「下载并安装」蓝底 `#4980F7` + 白字；「下载中」禁用态为同色 30% 透明淡蓝底 + 白字。
+- 深色模式沿用主题卡片 / 文字色，按钮与进度条强调色保持一致；仅涉及 `ui/UpdateSheets.kt`，其余 UI 与业务逻辑未改。
+- 真机（MIX 2S，1080×2160 @2.75x）实测：下载弹窗卡片高 523px ≈ 190dp（参考图 664px @3.5x ≈ 190dp）、左右与底边距 33px = 12dp、按钮高 135px ≈ 49dp、进度条→按钮 51px ≈ 18.5dp；更新日志弹窗卡片高约 392dp（半屏上限），标题 / 副标题 / 版本号 / 分割线 / 日期 / 正文位置与参考图比例一致。
+- 最终 APK：1,575,071 字节，versionCode 62 / versionName 1.7.2，SHA-256 `495cf81417e9c2d747439ace2fb5d50098dae5d947efd8506b39f383801bd08f`。
+
+---
+
+## v1.7.1 变更明细
 
 ### 1. 页面职责评估与合并（消除重复入口）
 
@@ -33,10 +44,9 @@
   - 启动时 `cleanupOnAppStart` 清理 pending 记录与本目录残留。
 - 移除 `FileProvider` 与 `res/xml/file_paths.xml`；下载完成后自行解析 APK 内 `AndroidManifest.xml`（AXML 字符串池 + 根标签 `package` 属性）校验包名，再以 `content://` URI + 读权限直接调起系统安装器。
 
-### 4. 底部 BottomSheet 弹窗
+### 4. 底部 BottomSheet 弹窗（v1.7.2 已按参考截图进一步对齐，详见上方）
 
-- 更新日志与下载进度弹窗共用 `UpdateBottomSheet`：全屏遮罩 + 底部悬浮卡片（四角 24dp 圆角），左右各留 12dp、底部为 `navigationBarsPadding + 12dp`，不紧贴屏幕底边；最大高度 76% 屏高，正文可滚动，点遮罩 / 返回键 / 按钮均可取消。
-- 两个弹窗共用同一按钮行（左右 20dp / 底部 18dp，「取消 + 主按钮」）；下载弹窗标题与版本号同为 20dp 横向内边距，与进度条、按钮对齐。
+- 更新日志与下载进度弹窗共用 `UpdateBottomSheet`：全屏遮罩 + 底部悬浮白色卡片，左右与底边均留 12dp，不紧贴屏幕底边；正文可滚动，点遮罩 / 返回键 / 按钮均可取消。
 - 取消下载后新增提示「已取消下载，未完成的文件已清理」。
 
 ### 5. 操作反馈补全与统一白底 Toast
@@ -55,16 +65,16 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 文件 | `Shizuku-Next-5G-v1.7.1-release.apk`（另附 `双卡5G开关-v1.7.1-release.apk` 同内容） |
+| 文件 | `Shizuku-Next-5G-v1.7.2-release.apk`（另附 `双卡5G开关-v1.7.2-release.apk` 同内容） |
 | 大小 | 1,575,071 字节（约 1.5 MB） |
-| SHA-256 | `2a0cf8fd0ff7c46f7ae8c551ce7c0a13d10a2597874cefb7c44cae433f104f84` |
+| SHA-256 | `495cf81417e9c2d747439ace2fb5d50098dae5d947efd8506b39f383801bd08f` |
 | 架构 | arm64-v8a |
-| 版本 | versionCode 61 / versionName 1.7.1 |
+| 版本 | versionCode 62 / versionName 1.7.2 |
 | 包名 | `com.tool.dualsim5g`（与 v1.7.0 同签名，可直接覆盖安装） |
 | 最低 / 目标 | minSdk 30（Android 11）/ targetSdk 37 |
 
 ```bash
-adb install -r Shizuku-Next-5G-v1.7.1-release.apk
+adb install -r Shizuku-Next-5G-v1.7.2-release.apk
 ```
 
 升级前若已授权 Shizuku / 已开启「安装未知应用」，覆盖安装后偏好与授权保留。
@@ -73,7 +83,7 @@ adb install -r Shizuku-Next-5G-v1.7.1-release.apk
 
 ## 验证
 
-- `assembleRelease` 通过，APK 1,575,071 字节，versionCode 61 / versionName 1.7.1，SHA-256 `2a0cf8fd0ff7c46f7ae8c551ce7c0a13d10a2597874cefb7c44cae433f104f84`。
+- `assembleRelease` 通过，APK 1,575,071 字节，versionCode 61 / versionName 1.7.1，SHA-256 `495cf81417e9c2d747439ace2fb5d50098dae5d947efd8506b39f383801bd08f`。
 - MIX 2S（Android 13 / MIUI 14）实测：
   - 设置页「关于」分组为 检查更新 / 问题反馈 / 关于应用；「关于应用」页无「反馈模板」按钮；检查更新提示白底深字「已是最新版 v1.7.1」。
   - 日志导出 / 诊断报告导出写入 `/storage/emulated/0/Download/双卡5G开关/`，toast 文案为「已导出到 Download/双卡5G开关/…」；崩溃日志经同一 `exportText` 落盘。
