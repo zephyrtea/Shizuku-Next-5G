@@ -127,6 +127,19 @@ private class SoftIndicationNode(
     }
 }
 
+/**
+ * 只拦截点击、不绘制任何按压指示的透明拦截层。
+ * 用于弹窗遮罩（点空白关闭）与弹窗卡片（阻止点击穿透到遮罩）：
+ * 原先用 miuixClickable 会在按下 / 开始滑动时给整块区域叠一层黑色按压蒙层，
+ * 上下滑动可滚动内容（如更新日志、隐私协议）时卡片忽暗忽亮、像亮度在跳，故改为无指示的 clickable。
+ */
+@Composable
+fun Modifier.tapSink(onClick: () -> Unit = {}): Modifier = this.clickable(
+    interactionSource = remember { MutableInteractionSource() },
+    indication = null,
+    onClick = onClick
+)
+
 /** 带防重复点击（450ms 节流）与柔和按压反馈的点击修饰符 */
 @Composable
 fun Modifier.miuixClickable(
@@ -678,7 +691,7 @@ fun ConfirmDialog(
         modifier = Modifier
             .fillMaxSize()
             .background(t.scrim)
-            .miuixClickable(radius = 0.dp, onClick = onCancel),
+            .tapSink(onClick = onCancel),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -689,7 +702,7 @@ fun ConfirmDialog(
                 .clip(RoundedCornerShape(Dim.dialogRadius))
                 .background(t.card)
                 .then(if (t.isDark) Modifier.border(1.dp, t.cardStroke, RoundedCornerShape(Dim.dialogRadius)) else Modifier)
-                .miuixClickable(radius = Dim.dialogRadius) { }
+                .tapSink()
                 .padding(20.dp)
         ) {
             Text(title, color = t.text, style = AppText.dialogTitle, maxLines = 1, softWrap = false)

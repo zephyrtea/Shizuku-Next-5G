@@ -100,7 +100,7 @@ private fun UpdateBottomSheet(
             modifier = Modifier
                 .fillMaxSize()
                 .background(t.scrim)
-                .miuixClickable(radius = 0.dp, onClick = onDismiss),
+                .tapSink(onClick = onDismiss),
             contentAlignment = Alignment.BottomCenter
         ) {
             Column(
@@ -113,7 +113,7 @@ private fun UpdateBottomSheet(
                     .clip(SHEET_SHAPE)
                     .background(t.card)
                     .then(if (t.isDark) Modifier.border(1.dp, t.cardStroke, SHEET_SHAPE) else Modifier)
-                    .miuixClickable(radius = 0.dp) { },
+                    .tapSink(),
                 content = content
             )
         }

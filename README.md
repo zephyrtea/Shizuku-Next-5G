@@ -2,7 +2,7 @@
 
 **基于 Shizuku 的 Android 双卡 5G 独立开关** —— 免 root、无桌面图标、无通知，在面板或快捷设置磁贴里分别控制两张 SIM 卡的 5G。
 
-`Android 11+` · `Kotlin / Jetpack Compose` · `Shizuku` · `v1.7.4`
+`Android 11+` · `Kotlin / Jetpack Compose` · `Shizuku` · `v1.7.5`
 
 ---
 
@@ -118,10 +118,10 @@
 
 ### 2. 安装应用
 
-从 Releases 下载最新 APK（当前版本 `v1.7.4`）后直接安装，或使用 ADB：
+从 Releases 下载最新 APK（当前版本 `v1.7.5`）后直接安装，或使用 ADB：
 
 ```bash
-adb install -r Shizuku-Next-5G-v1.7.4-release.apk
+adb install -r Shizuku-Next-5G-v1.7.5-release.apk
 ```
 
 应用**没有桌面图标**，安装后不会在桌面生成入口，也不会显示通知。
@@ -219,6 +219,10 @@ keyPassword=你的key密码
 - 通过 `-assumenosideeffects` 移除 `android.util.Log` 调试调用（不改变任何功能行为）。
 - 应用内 10 个 PNG 图标（五档密度 × 应用图标 / 磁贴图标）无损转为 WebP：35,551 字节 → 14,032 字节（-60.5%），逐像素校验一致，APK 内已无 PNG。
 - 未做任何有功能风险的手工剔除：Compose / miuix / lucide 等 UI 框架、Datastore 偏好存储、Shizuku API / AIDL、baseline profile 等仍保留（详见 Release 说明）。
+
+### 修复弹窗滑动亮度异常（v1.7.5）
+
+- 更新日志 / 下载进度 BottomSheet 与其他弹窗的遮罩、卡片拦截层改用无按压指示的 `Modifier.tapSink`（`clickable` + `indication = null`），取代原 `miuixClickable` 按压蒙层；手指按下并上下滑动日志时白色卡片不再叠 8% 黑色蒙层而忽明忽暗，遮罩与卡片亮度恒定，滚动、按钮与点遮罩关闭行为不变。
 
 ### 全屏新手引导与反馈诊断增强（v1.7.4）
 

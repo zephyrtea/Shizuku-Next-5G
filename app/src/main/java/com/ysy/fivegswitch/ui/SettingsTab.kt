@@ -682,7 +682,7 @@ private fun FeedbackLogPromptDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(t.scrim)
-                .miuixClickable(radius = 0.dp, onClick = onDismiss),
+                .tapSink(onClick = onDismiss),
             contentAlignment = Alignment.Center
         ) {
             Column(
@@ -693,7 +693,7 @@ private fun FeedbackLogPromptDialog(
                     .clip(RoundedCornerShape(Dim.dialogRadius))
                     .background(t.card)
                     .then(if (t.isDark) Modifier.border(1.dp, t.cardStroke, RoundedCornerShape(Dim.dialogRadius)) else Modifier)
-                    .miuixClickable(radius = Dim.dialogRadius) { }
+                    .tapSink()
                     .padding(20.dp)
             ) {
                 Text(
@@ -855,7 +855,7 @@ fun PrivacyDialog(onClose: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(t.scrim)
-            .miuixClickable(radius = 0.dp, onClick = onClose)
+            .tapSink(onClick = onClose)
             .semantics { contentDescription = "网络隐私协议" },
         contentAlignment = Alignment.Center
     ) {
@@ -866,7 +866,7 @@ fun PrivacyDialog(onClose: () -> Unit) {
                 .clip(RoundedCornerShape(Dim.dialogRadius))
                 .background(t.card)
                 .then(if (t.isDark) Modifier.border(1.dp, t.cardStroke, RoundedCornerShape(Dim.dialogRadius)) else Modifier)
-                .miuixClickable(radius = Dim.dialogRadius) { }
+                .tapSink()
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

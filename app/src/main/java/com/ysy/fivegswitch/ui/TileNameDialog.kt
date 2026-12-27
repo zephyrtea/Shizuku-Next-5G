@@ -55,7 +55,7 @@ fun TileNameDialog(
         modifier = Modifier
             .fillMaxSize()
             .background(t.scrim)
-            .miuixClickable(radius = 0.dp, onClick = onCancel)
+            .tapSink(onClick = onCancel)
             .imePadding()
             .semantics { contentDescription = "改磁贴名" },
         contentAlignment = Alignment.Center
@@ -67,7 +67,7 @@ fun TileNameDialog(
                 .clip(RoundedCornerShape(Dim.dialogRadius))
                 .background(t.card)
                 .then(if (t.isDark) Modifier.border(1.dp, t.cardStroke, RoundedCornerShape(Dim.dialogRadius)) else Modifier)
-                .miuixClickable(radius = Dim.dialogRadius) { }
+                .tapSink()
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Text(stringResource(R.string.tile_dialog_title), color = t.text, style = AppText.dialogTitle)
