@@ -203,8 +203,7 @@ class NrTileService : TileService() {
         val backend = Backends.active(ctx)
         if (Env.isAircraftMode(ctx)) return TileResult(getString(R.string.link_rule_flight))
 
-        // 2) 读取磁贴点击方式、App 内配置与写入层设置
-        val cfg = try { Prefs.slotConfig(ctx).first() } catch (_: Throwable) { listOf(true, true) }
+        // 2) 读取磁贴点击方式与写入层设置
         val mode = try { Prefs.tileMode(ctx).first() } catch (_: Throwable) { Prefs.TILE_MODE_CONFIG }
         val forceAll = try { Prefs.forceAll(ctx).first() } catch (_: Throwable) { false }
 
@@ -212,6 +211,13 @@ class NrTileService : TileService() {
         val st = BothSlots.read(ctx, backend)
         val present = listOfNotNull(st.s0, st.s1).filter { it.targetValid && it.subId > 0 }
         if (present.isEmpty()) return TileResult(getString(R.string.tile_no_slot))
+
+        // 首次 / 升级后以实际状态初始化「按配置」底表；磁贴自身绝不回写配置
+        // （按配置模式关闭单卡后若把配置改成全关，再点开时会走「配置全关→全开」而误开原本关闭的另一张卡）
+        val a0 = st.s0?.takeIf { it.targetValid && it.subId > 0 && it.state in 0..1 }?.let { it.state == 1 }
+        val a1 = st.s1?.takeIf { it.targetValid && it.subId > 0 && it.state in 0..1 }?.let { it.state == 1 }
+        try { Prefs.migrateSlotConfig(ctx, a0, a1) } catch (_: Throwable) {}
+        val cfg = try { Prefs.slotConfig(ctx).first() } catch (_: Throwable) { listOf(true, true) }
 
         val enable: Boolean
         val targets: List<FiveG.Snapshot>
@@ -322,10 +328,8 @@ class NrTileService : TileService() {
             HistoryStore.add("磁贴", action, "校验未过·已回滚")
             return TileResult(getString(R.string.tile_toggle_fail))
         }
-        // 5) 提交结果：把实际生效结果同步到 App 配置（与面板刷新读到真实状态后的同步规则一致）
-        for (s in targets) {
-            try { Prefs.setSlotConfig(ctx, s.slot, enable) } catch (_: Throwable) {}
-        }
+        // 5) 提交结果：「按配置」底表保持用户配置不变（不改写 Prefs.slotConfig），
+        //    这样磁贴只关掉单卡后再点开，只会重新打开配置为开的那张卡，不会连带打开原本关闭的卡
         LogBus.ok("磁贴：${action}成功（等待 ${WRITE_SETTLE_MS}ms 后回读校验一致，写入 ${targets.size} 张卡）")
         HistoryStore.add("磁贴", action, "成功")
         return TileResult(resultMsg(targets, enable))

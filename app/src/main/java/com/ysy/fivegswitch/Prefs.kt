@@ -42,6 +42,9 @@ object Prefs {
     private val K_HISTORY = stringPreferencesKey("history")
     private val K_CFG_SLOT0 = booleanPreferencesKey("cfg_slot0")
     private val K_CFG_SLOT1 = booleanPreferencesKey("cfg_slot1")
+    private val K_CFG_VER = intPreferencesKey("cfg_ver")
+    /** 「按配置」配置格式版本：1 = 配置只由 App 内显式切换更新，磁贴 / 被动刷新不再回写 */
+    private const val CFG_SCHEMA_VER = 1
     private val K_PK_REFRESHED = intPreferencesKey("pk_refreshed_version")
 
     /** 已执行过「重启 PowerKeeper 刷新省电策略名单」的 App 版本号（0 = 从未执行） */
@@ -105,14 +108,36 @@ object Prefs {
     suspend fun setHistoryRaw(ctx: Context, v: String) { ctx.dataStore.edit { it[K_HISTORY] = v } }
 
     /**
-     * App 内保存的双卡 5G 开关配置（磁贴「按 App 配置」模式使用）：
-     * 默认双开；App 每次读到真实状态（面板刷新 / 写入成功）后更新为实际状态。
+     * App 内保存的双卡 5G 开关配置（磁贴「按配置」模式使用）：
+     * 仅由 App 内显式切换（开关页总开关 / 单卡开关成功）写入，代表「用户希望哪张卡开着」；
+     * 磁贴点击与被动刷新都不回写（否则磁贴关闭单卡后会把配置冲成全关，再点开时误开另一张卡）。
+     * 首次 / 旧版本升级后由 [migrateSlotConfig] 以实际状态初始化一次。
      */
     fun slotConfig(ctx: Context): Flow<List<Boolean>> =
         ctx.dataStore.data.map { listOf(it[K_CFG_SLOT0] ?: true, it[K_CFG_SLOT1] ?: true) }
 
     suspend fun setSlotConfig(ctx: Context, slot: Int, on: Boolean) {
         ctx.dataStore.edit { it[if (slot == 0) K_CFG_SLOT0 else K_CFG_SLOT1] = on }
+    }
+
+    /**
+     * 初始化 / 迁移「按配置」配置：
+     * - 未迁移（cfg_ver < 1）：用首次读到的真实双卡状态覆盖（旧版本每次刷新都会回写实际状态，
+     *   这里一次性重置为实际状态，修复被旧逻辑冲坏的配置）；
+     * - 已迁移：只补齐尚未记录的卡，绝不覆盖用户已有配置。
+     */
+    suspend fun migrateSlotConfig(ctx: Context, actual0: Boolean?, actual1: Boolean?) {
+        ctx.dataStore.edit { p ->
+            val ver = p[K_CFG_VER] ?: 0
+            if (ver < CFG_SCHEMA_VER) {
+                if (actual0 != null) p[K_CFG_SLOT0] = actual0 else p.remove(K_CFG_SLOT0)
+                if (actual1 != null) p[K_CFG_SLOT1] = actual1 else p.remove(K_CFG_SLOT1)
+                if (actual0 != null || actual1 != null) p[K_CFG_VER] = CFG_SCHEMA_VER
+            } else {
+                if (p[K_CFG_SLOT0] == null && actual0 != null) p[K_CFG_SLOT0] = actual0
+                if (p[K_CFG_SLOT1] == null && actual1 != null) p[K_CFG_SLOT1] = actual1
+            }
+        }
     }
 
     /**

@@ -287,17 +287,12 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
                             desync = if (r.consistencyOk) null else computeDesync(r.slot0, r.slot1)
                         )
                     }
-                    // 每次读到真实双卡状态后，同步更新磁贴「按 App 配置」使用的每卡配置
+                    // 磁贴「按配置」底表：首次 / 升级后以真实状态初始化一次；之后不再随刷新回写，
+                    // 仅由 App 内显式切换更新（否则磁贴关闭单卡后会把配置冲成全关，再点开误开另一张卡）
                     try {
-                        val current = Prefs.slotConfig(appContext).first()
-                        listOf(r.slot0, r.slot1).forEach { s ->
-                            if (s.available && s.state in 0..1) {
-                                val on = s.state == 1
-                                if (current.getOrNull(s.slot) != on) {
-                                    Prefs.setSlotConfig(appContext, s.slot, on)
-                                }
-                            }
-                        }
+                        val a0 = r.slot0.takeIf { it.available && it.state in 0..1 }?.let { it.state == 1 }
+                        val a1 = r.slot1.takeIf { it.available && it.state in 0..1 }?.let { it.state == 1 }
+                        Prefs.migrateSlotConfig(appContext, a0, a1)
                     } catch (_: Throwable) {}
                     ok = true
                     if (r.authState == AuthState.GRANTED) {
