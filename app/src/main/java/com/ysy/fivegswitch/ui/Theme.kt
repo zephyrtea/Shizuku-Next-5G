@@ -311,18 +311,16 @@ private fun appMiuixTextStyles(): TextStyles = defaultTextStyles(
 
 @Composable
 fun AppTheme(mode: Int, content: @Composable () -> Unit) {
-    val controller = remember(mode) {
-        when (mode) {
-            Prefs.THEME_LIGHT -> ThemeController(
-                ColorSchemeMode.Light, lightColors = lightColors(), darkColors = darkColors()
-            )
-            Prefs.THEME_DARK -> ThemeController(
-                ColorSchemeMode.Dark, lightColors = lightColors(), darkColors = darkColors()
-            )
-            else -> ThemeController(
-                ColorSchemeMode.System, lightColors = lightColors(), darkColors = darkColors()
-            )
+    // 调色板与模式无关：整个界面生命周期只构建一次（原实现每次切换主题都重建两套 60+ 颜色对象）
+    val lightScheme = remember { lightColors() }
+    val darkScheme = remember { darkColors() }
+    val controller = remember(mode, lightScheme, darkScheme) {
+        val schemeMode = when (mode) {
+            Prefs.THEME_LIGHT -> ColorSchemeMode.Light
+            Prefs.THEME_DARK -> ColorSchemeMode.Dark
+            else -> ColorSchemeMode.System
         }
+        ThemeController(schemeMode, lightColors = lightScheme, darkColors = darkScheme)
     }
     val textStyles = remember { appMiuixTextStyles() }
     MiuixTheme(controller = controller, textStyles = textStyles) {

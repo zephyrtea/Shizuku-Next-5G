@@ -18,6 +18,11 @@ import java.util.Locale
 import java.util.TimeZone
 
 object DiagReporter {
+    /** 诊断报告固定字段/分节前缀（报告生成与界面渲染共用，避免两处中文字面量耦合） */
+    const val USVC_KEY = "UserService:"
+    const val DEGRADE_KEY = "降级说明:"
+    fun slotSection(slot: Int): String = "${BothSlots.slotName(slot)}:"
+
     /** 诊断报告打包结果：正文 + 判定 + 降级结论（全部由真实状态生成，打开报告时在 IO 线程构建） */
     data class Report(val text: String, val verdict: String, val degrade: String)
 
@@ -59,7 +64,7 @@ object DiagReporter {
         sb.append("在用车: ${AospBridge.listSubs(context)}\n")
         for (slot in 0..1) {
             val snap = (if (slot == 0) st.s0 else st.s1) ?: FiveG.Snapshot()
-            sb.append("${BothSlots.slotName(slot)}:\n")
+            sb.append(slotSection(slot)).append('\n')
             sb.append("  解析目标: ${if (snap.targetValid) "subId=${snap.subId} slot=${snap.slot}" else "无效（该槽无卡 / 读不到 subscription）"}\n")
             sb.append("  MIUI 5G 开关: ${FiveG.txt(snap.miui)}（仅参考）\n")
             sb.append("  AOSP 位图: ${NrBitmap.describe(snap.mask)} (${snap.maskSource}) → ${FiveG.txt(snap.maskState)}\n")
@@ -69,23 +74,23 @@ object DiagReporter {
             sb.append("  nrState: ${if (snap.nrState == "-") "nrState=****（探测失败）" else snap.nrState}\n")
         }
         val usvcReady = UserServiceClient.isReady()
-        sb.append("UserService: ${UserServiceClient.detail()} state=${UserServiceClient.state()} info=${UserServiceClient.info(context) ?: "（探测失败）"}\n")
+        sb.append("$USVC_KEY ${UserServiceClient.detail()} state=${UserServiceClient.state()} info=${UserServiceClient.info(context) ?: "（探测失败）"}\n")
         val degrade = if (usvcReady) {
             "UserService 已连接（uid=2000），未发生降级；读取与写入走 Shizuku binder / UserService。"
         } else {
             "UserService ${UserServiceClient.detail()}；已自动降级 binder 直连，NR 状态探测可能失败，判定以 AOSP 位图与源头键为准。"
         }
-        sb.append("  降级说明: $degrade\n")
+        sb.append("  $DEGRADE_KEY $degrade\n")
         sb.append("MIUI 接口清单: ${MiuiBridge.api()}\n")
         sb.append("位图说明: bit19=NR(0x80000) bit18=LTE_CA(0x40000) bit17=IWLAN(0x20000) bit12=LTE(0x1000)\n")
         sb.append("最近切换记录（最多 12 条）:\n")
         val hist = HistoryStore.recent()
         if (hist.isEmpty()) sb.append("  （无）\n")
         else hist.forEach { sb.append("  ${it.time} ${it.target} ${it.action} ${it.result}\n") }
-        // 全局日志默认关闭：不影响状态 / 历史 / 一致性判定；开启后附带最近运行日志，便于定位写入失败
+        // 全局日志默认关闭：不影响状态 / 历史 / 一致性判定；只要内存里已有日志（含关闭前已记录的）就附带最近日志
         val logs = LogBus.logs.value
         sb.append("全局日志: ${if (LogBus.loggingEnabled) "已开启（当前 ${logs.size} 条）" else "未开启（不含切换步骤日志，可在设置页开启后复现）"}\n")
-        if (LogBus.loggingEnabled && logs.isNotEmpty()) {
+        if (logs.isNotEmpty()) {
             sb.append("最近运行日志（最多 20 条）:\n")
             logs.takeLast(20).forEach { e ->
                 sb.append("  ${e.time} [${e.level.name}] ${e.content.replace('\n', ' ').take(200)}\n")
@@ -177,20 +182,21 @@ object DiagReporter {
             sb.append('\n')
             hist.take(8).forEach { sb.append("  · ").append(it.time).append(' ').append(it.target).append(' ').append(it.action).append(' ').append(it.result).append('\n') }
         }
+        // 反馈前自动附带最近日志：只要内存中有日志（全局日志开启期间记录，或关闭前已记录）就附带最近 20 条
         val logs = LogBus.logs.value
-        if (state.globalLog) {
-            sb.append("- 全局日志：已开启（当前 ").append(logs.size).append(" 条）")
-            if (logs.isEmpty()) {
-                sb.append("，暂无日志，可复现一次切换后再提交\n")
-            } else {
-                sb.append("，最近 ").append(minOf(10, logs.size)).append(" 条：\n")
-                logs.takeLast(10).forEach { e ->
-                    sb.append("  · ").append(e.time).append(" [").append(e.level.name).append("] ")
-                        .append(e.content.replace('\n', ' ').take(140)).append('\n')
-                }
+        if (logs.isNotEmpty()) {
+            sb.append("- 最近运行日志（最近 ").append(minOf(20, logs.size)).append(" 条 / 共 ").append(logs.size).append(" 条）\n")
+            logs.takeLast(20).forEach { e ->
+                sb.append("  · ").append(e.time).append(" [").append(e.level.name).append("] ")
+                    .append(e.content.replace('\n', ' ').take(200)).append('\n')
             }
+            if (!state.globalLog) {
+                sb.append("- 全局日志：当前已关闭（仅附带关闭前已记录的日志；开启后复现一次切换可捕获完整写入步骤）\n")
+            }
+        } else if (state.globalLog) {
+            sb.append("- 全局日志：已开启（当前 0 条，可复现一次切换后再提交）\n")
         } else {
-            sb.append("- 全局日志：未开启（不含切换步骤 / 写入失败细节；在设置页开启后复现一次切换再提交更易定位）\n")
+            sb.append("- 全局日志：未开启（当前无运行日志；在设置页开启后复现一次切换再提交更易定位）\n")
         }
         return sb.toString().trimEnd()
     }

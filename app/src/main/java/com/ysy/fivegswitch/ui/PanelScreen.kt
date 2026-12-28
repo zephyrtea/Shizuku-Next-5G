@@ -96,6 +96,8 @@ fun PanelScreen(vm: PanelViewModel) {
     var onboardStep by remember { mutableIntStateOf(0) }
     var guideSection by remember { mutableIntStateOf(-1) }
     var showAbout by remember { mutableStateOf(false) }
+    /** 是否已读完「新手引导是否完成」标记：读完前不渲染主界面，避免先闪一帧主界面再被引导覆盖 */
+    var onboardChecked by remember { mutableStateOf(false) }
     // 诊断报告：在 IO 线程异步构建（含多次 shell 探测），打开期间随状态刷新自动重建
     var diagReport by remember { mutableStateOf<DiagReporter.Report?>(null) }
     LaunchedEffect(
@@ -125,15 +127,15 @@ fun PanelScreen(vm: PanelViewModel) {
     var confirmAction by remember { mutableIntStateOf(0) }
     val dialCopiedMsg = stringResource(R.string.dial_code_copied)
 
-    LaunchedEffect(state.loaded) {
-        if (!state.loaded) return@LaunchedEffect
-        delay(600L)
+    // 首帧即判定是否首次进入：不再等待状态读取 + 600ms 延迟，避免主界面闪现后突然被引导覆盖
+    LaunchedEffect(Unit) {
         val finished = try { Prefs.onboardDone(vm.appContextForUi()).first() } catch (_: Throwable) { true }
         // 仅首次打开（未完成 / 未关闭过引导）自动进入；完成后不再自动弹出，设置页「新手引导」可手动重放
         if (!finished) {
             onboardStep = 0
             showOnboarding = true
         }
+        onboardChecked = true
     }
     // 统一底部提示条：新提示会重置计时；ton 决定底色（普通深色 / 成功绿 / 失败红）
     LaunchedEffect(state.toastSeq) {
@@ -226,7 +228,9 @@ fun PanelScreen(vm: PanelViewModel) {
                 .layerBackdrop(backdrop)
                 .background(t.pageBg)
         ) {
-            if (showDiag) {
+            if (!onboardChecked) {
+                // 读取引导标记前的空白占位（仅显示页面底色 + 居中加载，见下方 loading 覆盖层）
+            } else if (showDiag) {
                 val report = diagReport
                 DiagReportScreen(
                     text = report?.text.orEmpty(),
@@ -330,7 +334,7 @@ fun PanelScreen(vm: PanelViewModel) {
 
         // 悬浮玻璃底栏：直接使用 miuix-glass 官方 GlassNavigationBar（内置磨砂玻璃、胶囊指示器与弹簧动画；
         // 高度 62dp → 内胶囊 62 - 2×3 = 56dp，外层全圆角 31dp，与参考截图一致；模糊不可用时回退为 surfaceContainer 填色）
-        if (!isSecondary) {
+        if (!isSecondary && onboardChecked) {
             GlassNavigationBar(
                 items = navItems,
                 selectedIndex = tab,
@@ -402,8 +406,8 @@ fun PanelScreen(vm: PanelViewModel) {
             })
         }
 
-        // 首次读取中：占位，避免先闪一帧「未授权 / 无卡」的默认态
-        if (!state.loaded && !showDiag) {
+        // 首次读取中 / 引导标记读取中：占位，避免先闪一帧「未授权 / 无卡」的默认态或主界面
+        if ((!onboardChecked || !state.loaded) && !showDiag) {
             Box(
                 modifier = Modifier.fillMaxSize().background(t.pageBg.copy(alpha = 0.78f)),
                 contentAlignment = Alignment.Center
@@ -433,6 +437,7 @@ fun PanelScreen(vm: PanelViewModel) {
                 onRequestPhonePermission = onRequestPhonePermission,
                 onRequestAuth = { vm.requestAuth() },
                 onOpenShizuku = { vm.openShizuku() },
+                onOpenShizukuDownload = { vm.openShizukuDownload() },
                 onGrantWritePermission = { vm.regrantWritePerm() },
                 onRefresh = { vm.refresh() },
                 onToast = { vm.toast(it) }

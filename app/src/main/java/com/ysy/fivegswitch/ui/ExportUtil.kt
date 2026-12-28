@@ -2,6 +2,8 @@ package com.ysy.fivegswitch.ui
 
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.provider.MediaStore
 import com.ysy.fivegswitch.data.AppStorage
 import java.text.SimpleDateFormat
@@ -11,10 +13,46 @@ import java.util.Locale
 /**
  * 文件导出：统一写入 /storage/emulated/0/Download/双卡5G开关/（应用专属子目录），
  * 命名固定前缀 + 时间戳，并自动裁剪该前缀的旧导出，不在 Download 根目录散落文件。
+ * 时间格式化器按线程复用（避免每次调用新建 SimpleDateFormat）。
  */
-fun fileStamp(): String = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+private val FILE_STAMP_FMT = ThreadLocal.withInitial { SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US) }
+private val DATE_STAMP_FMT = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
 
-fun dateStamp(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+fun fileStamp(): String = FILE_STAMP_FMT.get()!!.format(Date())
+
+fun dateStamp(): String = DATE_STAMP_FMT.get()!!.format(Date())
+
+/** 通过系统浏览器打开外部链接；失败返回 false（不抛异常） */
+fun openInBrowser(ctx: Context, url: String): Boolean = try {
+    ctx.startActivity(
+        Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+    true
+} catch (_: Throwable) {
+    false
+}
+
+/** 打开系统「应用详情」页；失败返回 false */
+fun openAppDetailsPage(ctx: Context): Boolean = try {
+    ctx.startActivity(
+        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+    true
+} catch (_: Throwable) {
+    false
+}
+
+/** 打开系统「电池优化」列表页（不是应用详情页）；失败返回 false */
+fun openBatteryOptimizationPage(ctx: Context): Boolean = try {
+    ctx.startActivity(
+        Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+    true
+} catch (_: Throwable) {
+    false
+}
 
 fun copyText(ctx: Context, text: String) {
     try {

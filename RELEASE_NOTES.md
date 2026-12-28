@@ -1,8 +1,43 @@
-# Shizuku-Next-5G v1.7.5 · 修复弹窗滑动时亮度异常变化
+# Shizuku-Next-5G v1.8.0 · 更新缓存 / Shizuku 未安装引导 / 导出选中日志 / 恢复默认设置 / 实时监听 / 诊断保存
 
 > 基于 Shizuku、免 root 的双卡 5G 独立开关。无需桌面图标，在面板或控制中心磁贴里分别控制卡 1 / 卡 2 的 5G 开关。
 
-在 v1.7.4 基础上修复更新日志弹窗上下滑动时卡片忽明忽暗的问题：弹窗遮罩与卡片原先使用带按压指示的 miuixClickable 拦截点击，手指按下时会给整块区域叠加 8% 黑色蒙层（白卡 255→235），开始滑动后弹回，反复滑动就会看到亮度跳变；改为无按压指示的 tapSink 透明拦截层，遮罩与卡片亮度恒定，点击 / 滚动 / 关闭行为不变。v1.7.4 的全屏三页引导与反馈诊断增强、v1.7.3 的剪贴板复制、v1.7.2 的弹窗样式对齐与 v1.7.1 的整改全部保留；写入核心、磁贴逻辑未改动。
+在 v1.7.5 基础上完成「建议新增功能 6 项 + UI / 交互打磨 + 代码质量清理」：检查更新增加 10 分钟内存缓存与 403 / 429 限流提示；未安装 Shizuku 时开关页与引导第 3 页提供「下载 Shizuku」；日志页新增「导出选中」（选区按条目记录，新日志到来不打断选择）；设置页新增「恢复默认设置」二次确认；新增实时状态监听（服务状态 / 显示信息变化后静默刷新）；诊断报告页新增「保存报告」，诊断报告与问题反馈在全局日志关闭时也会附带最近 20 条运行日志。同时做了引导首帧判定、触控尺寸、日志刻度条聚合、历史徽章按结果枚举判色等打磨，并把 ViewModel / 设置页 / 诊断 / 授权返回的硬编码中文提示全部资源化。写入核心与磁贴逻辑未改动；A 类生命周期问题与 E 类存储 / 缓存清理本轮未选，保持原样。
+
+---
+
+## v1.8.0 更新（新功能 6 项 + UI 打磨 + 代码清理）
+
+### 1. 新增与增强
+
+- **更新检查缓存 + 限流提示**（`data/UpdateChecker.kt`）：`checkLatest(currentVersion, force)` 增加 10 分钟内存缓存（`SystemClock.elapsedRealtime` 计时，按当前版本号区分），仅缓存「有新版本 / 已是最新」两种结果，网络与 HTTP 错误不缓存；设置页检查更新在 HTTP 403 / 429 时单独提示「GitHub 接口请求过于频繁，请稍后再试」，其余 HTTP 错误仍显示状态码。
+- **Shizuku 未安装引导**：开关页写权限卡片在未安装 Shizuku 时把「打开 Shizuku」换成「下载 Shizuku」（`Lucide.ExternalLink`，主色），点击打开 `github.com/RikkaApps/Shizuku/releases` 并提示「正在打开 Shizuku 下载页」，失败提示「无法打开链接」；已安装仍为「打开 Shizuku」。引导第 3 页环境检查的「Shizuku 服务」行在未安装时点击同样打开下载页（已安装 / 未运行 → 打开 Shizuku），说明文案改为「未安装，点此去下载」。
+- **日志页：导出选中 + 导出筛选**（`ui/LogsTab.kt`）：多选从「按下标」改为「按条目」（`Set<LogEntry>`），新日志到来只剔除已不存在的项、不打断选区；多选操作条在「复制选中」旁新增「导出选中」，导出 `双卡5G开关-日志-选中-yyyyMMdd-HHmmss.txt`（仅选中条目）；「导出筛选」文件名统一为 `…-日志-筛选-…`。
+- **一键恢复默认设置**（`Prefs.resetAll` + 设置页「关于」分组下方新卡片）：二次确认弹窗说明「外观、磁贴名称与点击方式、写入选项、全局日志、隐藏后台将恢复默认值；运行日志与切换历史不会清空。」确认后移除 `theme / tile_label / tile_mode / force_all / align_mask / global_log / hide_bg / log_level` 键，并把 `MiuiSettings` 对齐位图开关同步回开、关闭 `LogBus`、刷新 UI 状态与磁贴，提示「已恢复默认设置」；切换历史、引导标记、双卡配置与调试注入项不受影响。
+- **实时 5G 状态监听**（新建 `data/RadioStateWatcher.kt`）：Android 12+ 用 `TelephonyCallback` 同时监听 `ServiceStateListener` 与 `DisplayInfoListener`（信号强度 / 数据制式等显示信息变化），Android 11 回退 `PhoneStateListener`；无 `READ_PHONE_STATE` 时不注册。`MainActivity` 在 `onResume` / 授权回调懒注册，`onPause` 注销，`onDestroy` 清理；回调经 700ms 防抖复用既有静默刷新（不弹提示、不打断操作）。
+- **诊断报告一键保存 + 反馈自动附带最近日志**：诊断报告页顶部下载按钮与结论卡均新增「保存报告」（构建中提示「报告生成中，请稍候」），导出 `双卡5G开关-诊断-yyyyMMdd-HHmmss.txt`，成功 / 失败均有提示；`buildReport` 与 `buildIssueDiagnostics` 在内存中有日志时（无论全局日志当前是否开启）都会附带最近 20 条运行日志，反馈文案标明「最近 N 条 / 共 M 条」并在全局日志关闭时追加说明，报告则保留「全局日志：已开启 / 未开启（不含切换步骤日志…）」状态行。
+
+### 2. UI / 交互打磨
+
+- 新手引导判定改为 `LaunchedEffect(Unit)` 首帧读取 `Prefs.onboardDone`，读取完成前只显示空白占位与 loading 覆盖层，去掉原先 600ms `delay`，不再先闪一帧主界面。
+- 触控尺寸统一放大：引导关闭按钮 44dp → 48dp；诊断报告页操作按钮 34dp → 40dp；日志筛选胶囊 30dp → 34dp；日志文本按钮 30dp → 36dp、日志操作按钮 30dp → 36dp；设置页调试注入错误码按钮 32dp → 34dp。
+- 日志刻度条（`LogTimelineBar`）：日志很多、单段宽度不足 3dp 时自动按桶聚合，桶内取最严重级别（错误 > 警告 > 成功 > 命令）着色，点击按桶定位到桶内第一条日志。
+- 历史徽章改由 `HistoryStore.resultKind(result)` 枚举判色（`HistoryResult`：OK / ABORTED / ABORTED_INCOMPLETE / FAILED / DISCONNECTED / BUSY），不再靠字符串包含判断；「已中止·回滚未完成」归红色，「已中止·已回滚」「被占用·未执行」归黄色。
+- 主题颜色方案 `remember` 化，避免每次重组重建 `ColorScheme`；磁贴预览双开副标题资源化（「卡 1 开 · 卡 2 开」）；`diag_title` / `privacy_title` / `guide_onboarding` 补上无障碍 `contentDescription`。
+
+### 3. 代码质量 / 硬编码 / 日志 / 资源清理
+
+- `PanelViewModel` 内全部硬编码中文 toast 改为字符串资源（授权失败、无可用卡、状态未知、已全开 / 已全关、切换中、飞行模式、卡槽不支持、中止回滚结果、写入失败回滚结果、跳过卡提示、按实际同步、清空日志 / 历史、写权限结果等），`HistoryStore.add` 统一使用 `RESULT_*` 常量与 `resultKind`。
+- 设置页页脚第二行（「Shizuku vN（已运行）/ 未运行 / 未安装 · Android x (API n) · 写入层 + 对齐位图」）、调试注入块文案与授权时间格式全部资源化；`MiuiSettings.grantNow / ensureGrant` 的返回文案改为资源；`ExportUtil` 用 `ThreadLocal<SimpleDateFormat>` 替换共享 `SimpleDateFormat`。
+- 新增公共跳转函数 `openInBrowser` / `openAppDetailsPage` / `openBatteryOptimizationPage`，设置页、引导页、更新检查共用；`DiagReporter` 抽出 `USVC_KEY` / `DEGRADE_KEY` / `slotSection(slot)` 常量供正文输出与报告页解析共用。
+- 删除未使用字符串（`hist_ok` 等）、恢复 `link_open_failed` 使用、清理未用 import；Debug 故障注入的 `Prefs` 订阅加 `BuildConfig.DEBUG` 门控，release 不再注册。
+
+### 4. 验证（MIX 2S，Android 13 / MIUI 14）
+
+- 真机验证通过：检查更新二次点击走缓存立即出「已是最新版 v1.8.0」；日志页长按多选 →「导出选中」生成 `-选中-` 文件且只含选中条目、「导出筛选」生成 `-筛选-` 文件含全部 2 条，刷新新增日志后仍保持「已选 1 条」；「恢复默认设置」确认弹窗居中覆盖底栏，确认后主题回到跟随系统、点击方式回到按配置、尝试全部写入层关、对齐位图开、全局日志关、隐藏后台开并提示「已恢复默认设置」；诊断报告页「保存报告」生成 `双卡5G开关-诊断-*.txt`；关闭全局日志后报告仍显示「最近运行日志（最多 20 条）」4 条并注明「全局日志：未开启」；引导第 3 页环境检查、实时监听（`dumpsys telephony.registry`：前台注册 events=[1, 21]、按 Home 注销、回前台重新注册）；问题反馈入口正常弹出未开启全局日志提示并打开 GitHub Issues。
+- 调试中发现并修复：设置页「恢复默认设置」确认弹窗最初直接放在设置页滚动内容里，会被底栏遮挡且随内容滚动；改为与「全局日志未开启」提示一致的独立 `Dialog` 窗口后复测正常。
+- 未安装 Shizuku 场景的下载按钮文案与 403 / 429 限流分支在已装 Shizuku、网络正常的真机上无法直接复现，仅做编译与代码核对。
+- 最终 APK：1,583,003 字节，versionCode 66 / versionName 1.8.0，SHA-256 `f5b96c930c6c337289b653aa4b04985ca38e60f5fbaf00e85db0ead62a12be21`。
 
 ---
 

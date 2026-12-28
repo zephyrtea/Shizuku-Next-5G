@@ -114,4 +114,22 @@ object Prefs {
     suspend fun setSlotConfig(ctx: Context, slot: Int, on: Boolean) {
         ctx.dataStore.edit { it[if (slot == 0) K_CFG_SLOT0 else K_CFG_SLOT1] = on }
     }
+
+    /**
+     * 一键恢复默认设置：仅重置用户选项（外观 / 磁贴名与点击方式 / 写入层 / 对齐位图 / 全局日志 / 隐藏后台 / 日志筛选级别）；
+     * 运行日志、切换历史、引导完成标记与磁贴「按配置」记录不受影响。
+     */
+    suspend fun resetAll(ctx: Context) {
+        ctx.dataStore.edit {
+            it.remove(K_THEME)
+            it.remove(K_TILE_LABEL)
+            it.remove(K_TILE_MODE)
+            it.remove(K_FORCE_ALL)
+            it.remove(K_ALIGN_MASK)
+            it.remove(K_GLOBAL_LOG)
+            it.remove(K_HIDE_BG)
+            it.remove(K_LOG_LEVEL)
+        }
+        try { com.ysy.fivegswitch.fiveg.MiuiSettings.setAlignMaskSync(ctx, true) } catch (_: Throwable) {}
+    }
 }

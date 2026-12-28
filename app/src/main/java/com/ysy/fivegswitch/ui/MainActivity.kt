@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ysy.fivegswitch.core.ShizukuBackend
+import com.ysy.fivegswitch.data.RadioStateWatcher
 import com.ysy.fivegswitch.service.KeepAliveService
 import com.ysy.fivegswitch.tile.NrTileService
 import com.ysy.fivegswitch.usvc.UserServiceClient
@@ -32,6 +33,8 @@ class MainActivity : ComponentActivity() {
     // 电话权限按需申请：仅在用户点击「授予权限」时触发，不在启动时批量申请
     private val phonePermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (::vm.isInitialized) vm.onPhonePermissionResult(granted)
+        // 刚授予电话权限时，前台可能未经历 pause/resume：立即补注册实时 5G 状态监听
+        if (granted) ensureRadioWatcher()
     }
     private var hideBackgroundPref = true
     private val permissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
@@ -56,6 +59,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    /** 实时 5G 状态监听：服务态 / 显示制式（5G/4G）变化时与系统广播共用同一条 700ms 防抖静默刷新 */
+    private var radioWatcher: RadioStateWatcher? = null
+
+    private fun ensureRadioWatcher() {
+        if (radioWatcher == null) {
+            radioWatcher = RadioStateWatcher(applicationContext) {
+                mainHandler.removeCallbacks(systemSyncRunnable)
+                mainHandler.postDelayed(systemSyncRunnable, 700L)
+            }
+        }
+        radioWatcher?.start()
+    }
 
     /** 系统双卡状态变化后延迟合并刷新，避免开机/SIM 状态连续广播导致多次读取与提示 */
     private val systemSyncRunnable = Runnable {
@@ -166,11 +181,20 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // 每次回到前台重新套用「隐藏后台」（任务可能被系统重建）；并刷新状态（含通知权限、电池优化、写权限等）
         applyHideBackground(hideBackgroundPref)
+        ensureRadioWatcher()
         if (::vm.isInitialized) vm.refresh()
+    }
+
+    override fun onPause() {
+        // 仅前台监听实时 5G 状态变化，退到后台立即注销，避免无意义唤醒与耗电
+        try { radioWatcher?.stop() } catch (_: Throwable) {}
+        super.onPause()
     }
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(systemSyncRunnable)
+        try { radioWatcher?.stop() } catch (_: Throwable) {}
+        radioWatcher = null
         try { unregisterReceiver(tileRefreshReceiver) } catch (_: Throwable) {}
         try { unregisterReceiver(systemStateReceiver) } catch (_: Throwable) {}
         try { Shizuku.removeRequestPermissionResultListener(permissionListener) } catch (_: Throwable) {}

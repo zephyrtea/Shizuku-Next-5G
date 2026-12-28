@@ -58,6 +58,8 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
         const val TOAST_TONE_NEUTRAL = 0
         const val TOAST_TONE_OK = 1
         const val TOAST_TONE_ERROR = 2
+        /** Shizuku 官方发布页（未安装 Shizuku 时的下载引导） */
+        const val SHIZUKU_RELEASES_URL = "https://github.com/RikkaApps/Shizuku/releases"
     }
 
     private val repo = DualSimRepository(appContext)
@@ -103,8 +105,11 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
             launch { Prefs.hideBackground(appContext).collect { v -> _ui.update { it.copy(hideBackground = v) } } }
             launch { Prefs.tab(appContext).collect { v -> _ui.update { it.copy(tab = v) } } }
             launch { Prefs.logLevel(appContext).collect { v -> _ui.update { it.copy(logFilter = v) } } }
-            launch { Prefs.injectFail(appContext).collect { v -> _ui.update { it.copy(injectFail = v) } } }
-            launch { Prefs.injectCode(appContext).collect { v -> _ui.update { it.copy(injectCode = v) } } }
+            // 仅 Debug：故障注入持久化状态（Release 不订阅，避免无意义的 DataStore 读取与状态更新）
+            if (BuildConfig.DEBUG) {
+                launch { Prefs.injectFail(appContext).collect { v -> _ui.update { it.copy(injectFail = v) } } }
+                launch { Prefs.injectCode(appContext).collect { v -> _ui.update { it.copy(injectCode = v) } } }
+            }
             launch { LogBus.logs.collect { v -> _ui.update { it.copy(logs = v) } } }
             launch { HistoryStore.history.collect { v -> _ui.update { it.copy(history = v) } } }
             refreshNow()
@@ -375,7 +380,16 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
         try { Backends.shizuku().request() } catch (th: Throwable) {
             clearAuthTimeout()
             _ui.update { it.copy(authState = AuthState.UNAUTHORIZED) }
-            toast("无法发起 Shizuku 授权：${th.message ?: th.javaClass.simpleName}")
+            toast(appContext.getString(R.string.auth_request_failed_fmt, th.message ?: th.javaClass.simpleName))
+        }
+    }
+
+    /** 未安装 Shizuku 时引导去发布页下载（通过系统浏览器打开，不内嵌 WebView） */
+    fun openShizukuDownload() {
+        if (openInBrowser(appContext, SHIZUKU_RELEASES_URL)) {
+            toast(appContext.getString(R.string.shizuku_download_opening))
+        } else {
+            toast(appContext.getString(R.string.link_open_failed))
         }
     }
 
@@ -423,8 +437,39 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
                     grantCooldownRemainMs = info.cooldownRemainMs
                 )
             }
-            toast(info.msg.ifBlank { if (info.direct) "已获写权限" else "申请写权限失败" })
+            toast(
+                info.msg.ifBlank {
+                    appContext.getString(
+                        if (info.direct) R.string.write_perm_direct_ok_toast else R.string.write_perm_request_failed_toast
+                    )
+                }
+            )
             refreshNow()
+        }
+    }
+
+    /**
+     * 一键恢复默认设置：外观跟随系统、磁贴名清空、点击方式按配置、尝试全部写入层关、对齐 AOSP 位图开、
+     * 全局日志关、隐藏后台开、日志筛选「全部」；运行日志与切换历史保留。
+     */
+    fun resetSettings() {
+        viewModelScope.launch {
+            try { Prefs.resetAll(appContext) } catch (_: Throwable) {}
+            LogBus.setEnabled(false)
+            _ui.update {
+                it.copy(
+                    themeMode = Prefs.THEME_FOLLOW,
+                    tileLabel = "",
+                    tileMode = Prefs.TILE_MODE_CONFIG,
+                    forceAllLayers = false,
+                    alignMask = true,
+                    globalLog = false,
+                    hideBackground = true,
+                    logFilter = 0
+                )
+            }
+            try { requestSyncTile() } catch (_: Throwable) {}
+            toast(appContext.getString(R.string.reset_settings_done_toast))
         }
     }
 
@@ -554,19 +599,24 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
         if (!guardAction()) return
         if (_ui.value.writing != null || WriteGate.owner() != null) { toast(busyMessage()); return }
         val s = _ui.value
-        if (s.authState != AuthState.GRANTED && !s.writeDirect) { toast("请先授权 Shizuku 或申请写权限"); return }
-        if (s.aircraftMode || s.noSim || s.bothUnsupported) { toast("当前无可用卡，无法切换"); return }
-        if (s.master == MasterState.UNKNOWN) { toast("当前状态未知，请先点「刷新」重读状态"); return }
+        if (s.authState != AuthState.GRANTED && !s.writeDirect) { toast(appContext.getString(R.string.need_write_auth_toast)); return }
+        if (s.aircraftMode || s.noSim || s.bothUnsupported) { toast(appContext.getString(R.string.no_available_sim_toast)); return }
+        if (s.master == MasterState.UNKNOWN) { toast(appContext.getString(R.string.state_unknown_refresh_toast)); return }
         val enable = s.master != MasterState.ALL_ON
         val slots = listOf(s.slot0, s.slot1).filter { it.available }
-        if (slots.isEmpty()) { toast("无可用卡"); return }
+        if (slots.isEmpty()) { toast(appContext.getString(R.string.no_available_sim)); return }
         // 总开关只对「未达标」的可用卡补写（已处于目标状态的卡不重复下发）
         val targets = slots.filter { if (enable) it.state != 1 else it.state != 0 }
         if (targets.isEmpty()) {
-            toast(if (enable) "双卡 5G 已全部开启" else "双卡 5G 已全部关闭")
+            toast(appContext.getString(if (enable) R.string.both_already_on_toast else R.string.both_already_off_toast))
             return
         }
-        toast("正在切换：总开关 → ${if (enable) "全部开启" else "全部关闭"}…")
+        toast(
+            appContext.getString(
+                R.string.switching_master_fmt,
+                appContext.getString(if (enable) R.string.action_all_on else R.string.action_all_off)
+            )
+        )
         startWrite(targets, enable, isMaster = true)
     }
 
@@ -574,13 +624,19 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
         if (!guardAction()) return
         if (_ui.value.writing != null || WriteGate.owner() != null) { toast(busyMessage()); return }
         val s = _ui.value
-        if (s.authState != AuthState.GRANTED && !s.writeDirect) { toast("请先授权 Shizuku 或申请写权限"); return }
-        if (s.aircraftMode) { toast("飞行模式已开启，请先关闭"); return }
+        if (s.authState != AuthState.GRANTED && !s.writeDirect) { toast(appContext.getString(R.string.need_write_auth_toast)); return }
+        if (s.aircraftMode) { toast(appContext.getString(R.string.aircraft_on_hint_toast)); return }
         val uiSlot = if (slot == 0) s.slot0 else s.slot1
-        if (!uiSlot.available) { toast("该卡不支持 5G 或已停用"); return }
-        if (uiSlot.state !in 0..1) { toast("该卡状态未知，请先点「刷新」重读状态"); return }
+        if (!uiSlot.available) { toast(appContext.getString(R.string.slot_unsupported_toast)); return }
+        if (uiSlot.state !in 0..1) { toast(appContext.getString(R.string.slot_unknown_refresh_toast)); return }
         val enable = uiSlot.state != 1
-        toast("正在切换：${if (slot == 0) "卡 1" else "卡 2"} 5G → ${if (enable) "开启" else "关闭"}…")
+        toast(
+            appContext.getString(
+                R.string.switching_slot_fmt,
+                appContext.getString(if (slot == 0) R.string.slot0_short else R.string.slot1_short),
+                appContext.getString(if (enable) R.string.action_on else R.string.action_off)
+            )
+        )
         startWrite(listOf(uiSlot), enable, isMaster = false)
     }
 
@@ -666,15 +722,15 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
                 if (cancelFlag.get()) aborted = true
                 if (aborted) {
                     val rbOk = withContext(NonCancellable) { rollbackSlots(written, originalMasks, originalSource) }
-                    HistoryStore.add(targetName, action, if (rbOk) "已中止·已回滚" else "已中止·回滚未完成")
+                    HistoryStore.add(targetName, action, if (rbOk) HistoryStore.RESULT_ABORT_ROLLED else HistoryStore.RESULT_ABORT_UNROLLED)
                     if (rbOk) {
                         LogBus.warn("已中止·已回滚")
-                        toast("已中止写入，已回滚到原状态")
+                        toast(appContext.getString(R.string.abort_rolled_back_toast))
                     } else {
-                        toast("已中止写入，但回滚未完成，请检查 Shizuku 授权后核对状态")
+                        toast(appContext.getString(R.string.abort_rollback_incomplete_toast))
                     }
                 } else {
-                    HistoryStore.add(targetName, action, "成功")
+                    HistoryStore.add(targetName, action, HistoryStore.RESULT_OK)
                     // App 内显式操作成功：更新「App 内保存的双卡 5G 开关配置」（磁贴「按配置」模式使用）
                     for (slot in slots) {
                         try { Prefs.setSlotConfig(appContext, slot.slot, enable) } catch (_: Throwable) {}
@@ -682,26 +738,32 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
                     LogBus.ok("$targetName → $action 成功")
                     val skip = listOf(_ui.value.slot0, _ui.value.slot1).filter { !it.available }
                     if (isMaster && skip.size == 1 && slots.size == 1) {
-                        toast("已跳过不可用的卡，${if (skip[0].slot == 0) "卡 2" else "卡 1"} 5G 已${if (enable) "开启" else "关闭"}")
+                        toast(
+                            appContext.getString(
+                                R.string.master_skipped_fmt,
+                                appContext.getString(if (skip[0].slot == 0) R.string.slot1_short else R.string.slot0_short),
+                                appContext.getString(if (enable) R.string.action_on else R.string.action_off)
+                            )
+                        )
                     } else {
-                        toast("$targetName 已$action")
+                        toast(appContext.getString(R.string.master_done_fmt, targetName, action))
                     }
                 }
             } catch (e: FiveG.WriteException) {
                 if (cancelFlag.get() || e.message == "已中止") {
                     // 用户主动中止：不是写入失败，不能按错误码 4 提示「部分失败」
                     val rbOk = withContext(NonCancellable) { rollbackSlots(written + slots.map { it.slot }, originalMasks, originalSource) }
-                    HistoryStore.add(targetName, action, if (rbOk) "已中止·已回滚" else "已中止·回滚未完成")
+                    HistoryStore.add(targetName, action, if (rbOk) HistoryStore.RESULT_ABORT_ROLLED else HistoryStore.RESULT_ABORT_UNROLLED)
                     if (rbOk) {
                         LogBus.warn("已中止·已回滚")
-                        toast("已中止写入，已回滚到原状态")
+                        toast(appContext.getString(R.string.abort_rolled_back_toast))
                     } else {
-                        toast("已中止写入，但回滚未完成，请检查 Shizuku 授权后核对状态")
+                        toast(appContext.getString(R.string.abort_rollback_incomplete_toast))
                     }
                 } else if (e.code == 4) {
                     // 另一入口正在切换：本次未执行，不执行回滚、不提示「部分失败已回滚」
                     LogBus.warn("未执行：${e.message}")
-                    HistoryStore.add(targetName, action, "被占用·未执行")
+                    HistoryStore.add(targetName, action, HistoryStore.RESULT_BUSY)
                     toast(appContext.getString(R.string.tile_err_busy))
                 } else {
                     logSteps(e.steps)
@@ -710,10 +772,10 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
                     LogBus.warn(if (rbOk) "↩ 回滚已执行（保持原状态）" else "⚠ 回滚未完成，部分改动可能残留")
                     val errMsg = errorToast(e.code)
                     HistoryStore.add(targetName, action, when {
-                        e.code == -1 -> if (rbOk) "掉线·已回滚" else "掉线·回滚未完成"
-                        else -> if (rbOk) "失败·已回滚" else "失败·回滚未完成"
+                        e.code == -1 -> if (rbOk) HistoryStore.RESULT_DROP_ROLLED else HistoryStore.RESULT_DROP_UNROLLED
+                        else -> if (rbOk) HistoryStore.RESULT_FAIL_ROLLED else HistoryStore.RESULT_FAIL_UNROLLED
                     })
-                    toast(if (rbOk) errMsg else "写入失败且回滚未完成，请检查 Shizuku 授权后核对状态")
+                    toast(if (rbOk) errMsg else appContext.getString(R.string.write_failed_rollback_incomplete_toast))
                     if (e.code == -1) _ui.update { it.copy(authState = AuthState.UNAUTHORIZED) }
                 }
             } catch (ce: CancellationException) {
@@ -721,14 +783,19 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
                 // 协程已取消：回滚与历史记录必须切到 NonCancellable，否则会被立即再次取消
                 withContext(NonCancellable) {
                     val rbOk = rollbackSlots(written + slots.map { it.slot }, originalMasks, originalSource)
-                    HistoryStore.add(targetName, action, if (rbOk) "已中止·已回滚" else "已中止·回滚未完成")
+                    HistoryStore.add(targetName, action, if (rbOk) HistoryStore.RESULT_ABORT_ROLLED else HistoryStore.RESULT_ABORT_UNROLLED)
                     if (rbOk) LogBus.warn("写入任务取消·已回滚") else LogBus.err("写入任务取消·回滚未完成")
                 }
                 throw ce
             } catch (th: Throwable) {
                 LogBus.err("setNr fail 异常: ${th.javaClass.simpleName}: ${th.message}")
                 val rbOk = withContext(NonCancellable) { rollbackSlots(written + slots.map { it.slot }, originalMasks, originalSource) }
-                toast(if (rbOk) "写入失败：已回滚到原状态" else "写入失败且回滚未完成，请检查 Shizuku 授权后核对状态")
+                toast(
+                    appContext.getString(
+                        if (rbOk) R.string.write_failed_rolled_back_toast
+                        else R.string.write_failed_rollback_incomplete_toast
+                    )
+                )
             } finally {
                 _ui.update { it.copy(writing = null) }
                 try {
@@ -804,22 +871,27 @@ class PanelViewModel(private val appContext: Context) : ViewModel() {
         viewModelScope.launch {
             LogBus.ok("按回读值重绘界面")
             val ok = refreshNow()
-            if (ok) toast("已按回读值同步界面")
-            else toastError("同步失败：${_ui.value.loadError?.takeIf { it.isNotBlank() } ?: "请稍后重试"}")
+            if (ok) {
+                toast(appContext.getString(R.string.sync_actual_done_toast))
+            } else {
+                val reason = _ui.value.loadError?.takeIf { it.isNotBlank() }
+                    ?: appContext.getString(R.string.sync_retry_later)
+                toastError(appContext.getString(R.string.sync_actual_failed_fmt, reason))
+            }
         }
     }
 
     fun clearLogs() {
         viewModelScope.launch {
             LogBus.clear()
-            toast("日志已清空")
+            toast(appContext.getString(R.string.logs_cleared_toast))
         }
     }
 
     fun clearHistory() {
         viewModelScope.launch {
             HistoryStore.clear()
-            toast("切换历史已清空")
+            toast(appContext.getString(R.string.history_cleared_toast))
         }
     }
 

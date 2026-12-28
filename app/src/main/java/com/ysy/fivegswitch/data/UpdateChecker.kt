@@ -67,9 +67,42 @@ object UpdateChecker {
         return 0
     }
 
-    /** 同步请求 GitHub 最新 Release；调用方须放在 IO 线程（见 PanelViewModel / SettingsTab） */
-    fun checkLatest(currentVersion: String): Result {
+    /** 检查结果内存缓存时长：10 分钟内重复点击直接复用，避免频繁触发 GitHub 未认证接口限流（60 次/小时/IP） */
+    private const val CACHE_TTL_MS = 10 * 60 * 1000L
+    private val cacheLock = Any()
+    private var cacheAt = 0L
+    private var cacheVersion = ""
+    private var cacheResult: Result? = null
+
+    /**
+     * 同步请求 GitHub 最新 Release（带 10 分钟内存缓存）；调用方须放在 IO 线程（见 PanelViewModel / SettingsTab）。
+     * @param force 为 true 时忽略缓存强制重新请求
+     */
+    fun checkLatest(currentVersion: String, force: Boolean = false): Result {
         val current = normalizeVersion(currentVersion)
+        if (!force) {
+            synchronized(cacheLock) {
+                val cached = cacheResult
+                if (cached != null && cacheVersion == current &&
+                    android.os.SystemClock.elapsedRealtime() - cacheAt < CACHE_TTL_MS
+                ) {
+                    return cached
+                }
+            }
+        }
+        val result = fetchLatest(current)
+        // 仅缓存确定结果（有新版 / 已是最新）；网络与限流错误不缓存，便于用户稍后重试
+        if (result is Result.Newer || result is Result.Latest) {
+            synchronized(cacheLock) {
+                cacheResult = result
+                cacheVersion = current
+                cacheAt = android.os.SystemClock.elapsedRealtime()
+            }
+        }
+        return result
+    }
+
+    private fun fetchLatest(current: String): Result {
         val conn: HttpURLConnection = try {
             (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"

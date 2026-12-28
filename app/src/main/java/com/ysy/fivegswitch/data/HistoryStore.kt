@@ -20,6 +20,26 @@ import java.util.Locale
 object HistoryStore {
     private const val MAX = 12
     private const val SEP = "\t"
+
+    /** 切换结果文案统一常量（新增时在 resultKind 中补充分类） */
+    const val RESULT_OK = "成功"
+    const val RESULT_ABORT_ROLLED = "已中止·已回滚"
+    const val RESULT_ABORT_UNROLLED = "已中止·回滚未完成"
+    const val RESULT_FAIL_ROLLED = "失败·已回滚"
+    const val RESULT_FAIL_UNROLLED = "失败·回滚未完成"
+    const val RESULT_DROP_ROLLED = "掉线·已回滚"
+    const val RESULT_DROP_UNROLLED = "掉线·回滚未完成"
+    const val RESULT_BUSY = "被占用·未执行"
+
+    /** 结果文案 → 徽章分类（兼容历史版本已持久化的中文结果串） */
+    fun resultKind(result: String): HistoryResult = when {
+        result == RESULT_OK -> HistoryResult.OK
+        result == RESULT_ABORT_ROLLED -> HistoryResult.ABORTED
+        result == RESULT_ABORT_UNROLLED -> HistoryResult.ABORTED_INCOMPLETE
+        result.startsWith("掉线") -> HistoryResult.DISCONNECTED
+        result.startsWith("失败") -> HistoryResult.FAILED
+        else -> HistoryResult.BUSY
+    }
     private val mutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var appContext: Context? = null

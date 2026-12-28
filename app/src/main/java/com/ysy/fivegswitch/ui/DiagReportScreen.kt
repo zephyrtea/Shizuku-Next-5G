@@ -46,6 +46,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Share2
 import com.composables.icons.lucide.X
 import com.ysy.fivegswitch.R
+import com.ysy.fivegswitch.data.DiagReporter
 
 /** 报告正文：等宽字体 + 应用统一小字号阶（12sp / 行高 19sp） */
 private val ReportMono: TextStyle = AppText.log.copy(
@@ -82,13 +83,27 @@ fun DiagReportScreen(
     val shareDesc = stringResource(R.string.diag_share)
     val exportDesc = stringResource(R.string.diag_export)
     val buildingMsg = stringResource(R.string.diag_building_toast)
+    val titleDesc = stringResource(R.string.diag_title)
     val lines = remember(text) { text.lines() }
+    // 一键保存完整报告到 Download/双卡5G开关/：顶部下载图标与结论卡「保存报告」按钮共用同一动作
+    val saveReport: () -> Unit = {
+        when {
+            loading -> onToast(buildingMsg)
+            else -> {
+                val name = exportText(ctx, ctx.getString(R.string.diag_export_prefix), text)
+                onToast(
+                    if (name != null) ctx.getString(R.string.export_success_fmt, name)
+                    else ctx.getString(R.string.export_failed)
+                )
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(t.pageBg)
-            .semantics { contentDescription = "诊断报告" }
+            .semantics { contentDescription = titleDesc }
             .padding(horizontal = Dim.pagePad, vertical = 8.dp)
     ) {
         // 顶部标题 + 四个同规格图标按钮（圆角方形灰底）
@@ -121,14 +136,7 @@ fun DiagReportScreen(
                         onToast(copiedMsg)
                     }
                 }
-                ReportActionButton(Lucide.Download, exportDesc) {
-                    if (loading) { onToast(buildingMsg); return@ReportActionButton }
-                    val name = exportText(ctx, ctx.getString(R.string.diag_export_prefix), text)
-                    onToast(
-                        if (name != null) ctx.getString(R.string.export_success_fmt, name)
-                        else ctx.getString(R.string.export_failed)
-                    )
-                }
+                ReportActionButton(Lucide.Download, exportDesc, onClick = saveReport)
                 ReportActionButton(Lucide.X, closeDesc, onClick = onClose)
             }
         }
@@ -228,6 +236,14 @@ fun DiagReportScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                Spacer(Modifier.height(8.dp))
+                // 一键保存：完整报告直接写入 Download/双卡5G开关/（同样支持顶部下载图标）
+                SoftButton(
+                    text = stringResource(R.string.diag_save),
+                    iconVector = Lucide.Download,
+                    onClick = saveReport,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -240,9 +256,9 @@ private fun ReportLine(raw: String) {
     val t = LocalTokens.current
     val indented = raw.startsWith("  ")
     val line = if (indented) raw.trimStart() else raw
-    val isSection = !indented && (line == "卡 1:" || line == "卡 1：" || line == "卡 2:" || line == "卡 2：")
-    val isWarnMain = !indented && line.startsWith("UserService:")
-    val isWarnSub = indented && line.startsWith("降级说明:")
+    val isSection = !indented && (line == DiagReporter.slotSection(0) || line == DiagReporter.slotSection(1))
+    val isWarnMain = !indented && line.startsWith(DiagReporter.USVC_KEY)
+    val isWarnSub = indented && line.startsWith(DiagReporter.DEGRADE_KEY)
     val isWarn = isWarnMain || isWarnSub
     val colon = line.indexOf(':')
     val splitKey = !isSection && colon >= 0
@@ -320,7 +336,7 @@ private fun ReportLineText(
     }
 }
 
-/** 报告顶部图标按钮：34dp 圆角方形灰底 + 16dp lucide 单色图标（本页唯一图标容器规格） */
+/** 报告顶部图标按钮：40dp 圆角方形灰底 + 16dp lucide 单色图标（略大于原 34dp，便于点按） */
 @Composable
 private fun ReportActionButton(
     icon: ImageVector,
@@ -331,7 +347,7 @@ private fun ReportActionButton(
     val src = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(40.dp)
             .pressScale(src)
             .clip(RoundedCornerShape(Dim.smallRadius))
             .background(t.badgeBg)

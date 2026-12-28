@@ -1,8 +1,6 @@
 package com.ysy.fivegswitch.ui
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -71,6 +69,7 @@ fun OnboardingGuide(
     onRequestPhonePermission: () -> Unit,
     onRequestAuth: () -> Unit,
     onOpenShizuku: () -> Unit,
+    onOpenShizukuDownload: () -> Unit,
     onGrantWritePermission: () -> Unit,
     onRefresh: () -> Unit,
     onToast: (String) -> Unit
@@ -82,12 +81,13 @@ fun OnboardingGuide(
     val pageBg = if (t.isDark) t.pageBg else Color(0xFFF7F7F7)
     val cardBg = if (t.isDark) t.card else Color.White
     val cardModifier = if (t.isDark) Modifier.border(1.dp, t.cardStroke, RoundedCornerShape(GuideCardRadius)) else Modifier
+    val guideDesc = stringResource(R.string.guide_onboarding)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(pageBg)
-            .semantics { contentDescription = "新手引导" }
+            .semantics { contentDescription = guideDesc }
     ) {
         Column(Modifier.fillMaxSize()) {
             // 顶部栏：第 1 页只有右上角关闭按钮；第 2 / 3 页左上角显示应用名 + 右上角关闭
@@ -130,6 +130,7 @@ fun OnboardingGuide(
                     onRequestPhonePermission = onRequestPhonePermission,
                     onRequestAuth = onRequestAuth,
                     onOpenShizuku = onOpenShizuku,
+                    onOpenShizukuDownload = onOpenShizukuDownload,
                     onGrantWritePermission = onGrantWritePermission,
                     onRefresh = onRefresh,
                     onOpenAppDetails = { openAppDetails(ctx, onToast) },
@@ -332,6 +333,7 @@ private fun EnvCheckPage(
     onRequestPhonePermission: () -> Unit,
     onRequestAuth: () -> Unit,
     onOpenShizuku: () -> Unit,
+    onOpenShizukuDownload: () -> Unit,
     onGrantWritePermission: () -> Unit,
     onRefresh: () -> Unit,
     onOpenAppDetails: () -> Unit,
@@ -339,6 +341,8 @@ private fun EnvCheckPage(
 ) {
     val t = LocalTokens.current
     val shInstalled = state.shizukuInstalled || state.shizukuVersion > 0
+    // 仅「已确认服务在运行 / 已授权 / 被拒绝（说明弹过授权框）」视为运行中；
+    // WAITING / TIMEOUT 仅是本应用的等待态，不代表 Shizuku 服务已在运行
     val shRunning = state.shizukuRunning || state.shizukuVersion > 0 ||
         state.authState == AuthState.GRANTED || state.authState == AuthState.UNAUTHORIZED ||
         state.authState == AuthState.DENIED
@@ -363,7 +367,8 @@ private fun EnvCheckPage(
                 !shInstalled -> stringResource(R.string.guide_perm_shizuku_not_installed)
                 else -> stringResource(R.string.guide_perm_shizuku_not_running)
             },
-            onClick = onOpenShizuku
+            // 已安装 → 打开 Shizuku 去启动；未安装 → 打开官方发布页下载（不再点了没反应）
+            onClick = { if (shInstalled) onOpenShizuku() else onOpenShizukuDownload() }
         ),
         GuidePermRow(
             key = "shizuku_auth",
@@ -506,11 +511,12 @@ private fun PermCard(
 @Composable
 private fun GuideCloseButton(desc: String, onClick: () -> Unit) {
     val t = LocalTokens.current
+    // 触控目标提升到 48dp（原 44dp 偏小）
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .miuixClickable(role = Role.Button, radius = 22.dp, onClick = onClick)
+            .miuixClickable(role = Role.Button, radius = 24.dp, onClick = onClick)
             .semantics { contentDescription = desc },
         contentAlignment = Alignment.Center
     ) {
@@ -563,32 +569,16 @@ private fun GuideNavButton(
     }
 }
 
-/** 跳转应用详情页（权限 / 电池优化兜底） */
+/** 跳转应用详情页（权限 / 电池优化兜底）；复用 ExportUtil 的公共实现 */
 private fun openAppDetails(ctx: Context, onToast: (String) -> Unit) {
-    try {
-        ctx.startActivity(
-            Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-    } catch (_: Throwable) {
-        onToast(ctx.getString(R.string.open_settings_failed))
-    }
+    if (!openAppDetailsPage(ctx)) onToast(ctx.getString(R.string.open_settings_failed))
 }
 
 /** 打开系统电池优化列表页，失败时回退应用详情页 */
 private fun openBatterySettings(ctx: Context, onToast: (String) -> Unit) {
-    val opened = try {
-        ctx.startActivity(
-            Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-        true
-    } catch (_: Throwable) {
-        false
-    }
-    if (opened) {
+    if (openBatteryOptimizationPage(ctx)) {
         onToast(ctx.getString(R.string.opening_battery_settings_toast))
-    } else {
-        openAppDetails(ctx, onToast)
+    } else if (!openAppDetailsPage(ctx)) {
+        onToast(ctx.getString(R.string.open_settings_failed))
     }
 }

@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +60,8 @@ import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.X
 import com.ysy.fivegswitch.R
+import com.ysy.fivegswitch.data.HistoryResult
+import com.ysy.fivegswitch.data.HistoryStore
 import com.ysy.fivegswitch.data.LogEntry
 import com.ysy.fivegswitch.data.LogLevel
 import com.ysy.fivegswitch.data.UiState
@@ -82,7 +85,8 @@ fun LogsTab(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    var selected by remember { mutableStateOf(setOf<Int>()) }
+    // 多选按日志条目本身记录（而非下标）：日志追加 / 裁剪时不会错位，也不会被打断
+    var selected by remember { mutableStateOf(setOf<LogEntry>()) }
 
     val copiedMsg = stringResource(R.string.copied)
     val copiedAllMsg = stringResource(R.string.copy_all_toast)
@@ -93,8 +97,14 @@ fun LogsTab(
     val warnLv = stringResource(R.string.filter_warn)
     val errLv = stringResource(R.string.filter_err)
 
-    // 日志变化（清空 / 追加）后清空选中集合，避免索引错位
-    LaunchedEffect(state.logs) { selected = emptySet() }
+    // 日志变化（追加 / 裁剪 / 清空）后只剔除已不存在的选中项，不再整组清空，后台新日志不会打断多选
+    LaunchedEffect(state.logs) {
+        if (selected.isNotEmpty()) {
+            val present = state.logs.toSet()
+            val kept = selected.filterTo(HashSet()) { it in present }
+            if (kept.size != selected.size) selected = kept
+        }
+    }
 
     val filtered = remember(state.logs, state.logFilter, state.logSearch) {
         val q = state.logSearch.trim()
@@ -305,7 +315,7 @@ fun LogsTab(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(30.dp)
+                            .height(34.dp)
                             .pressScale(src)
                             .clip(RoundedCornerShape(Dim.cardRadius))
                             .background(if (active) t.primary else t.badgeBg)
@@ -385,10 +395,27 @@ fun LogsTab(
                             text = stringResource(R.string.copy_selected),
                             icon = Lucide.Copy,
                             onClick = {
-                                val picked = state.logs.filterIndexed { idx, _ -> idx in selected }
+                                val picked = state.logs.filter { it in selected }
                                 if (picked.isNotEmpty()) {
                                     copyText(ctx, picked.joinToString("\n") { lineOf(it) })
                                     vm.toast(ctx.getString(R.string.log_copied_selected_fmt, picked.size))
+                                }
+                            }
+                        )
+                        LogActionButton(
+                            text = stringResource(R.string.export_selected),
+                            icon = Lucide.Download,
+                            onClick = {
+                                val picked = state.logs.filter { it in selected }
+                                if (picked.isEmpty()) {
+                                    vm.toast(ctx.getString(R.string.no_logs_filtered))
+                                } else {
+                                    val body = picked.joinToString("\n") { lineOf(it) }
+                                    val name = exportText(ctx, ctx.getString(R.string.log_export_prefix) + ctx.getString(R.string.log_export_selected_suffix), body)
+                                    vm.toast(
+                                        if (name != null) ctx.getString(R.string.export_success_fmt, name)
+                                        else ctx.getString(R.string.export_failed)
+                                    )
                                 }
                             }
                         )
@@ -400,7 +427,7 @@ fun LogsTab(
                                     vm.toast(ctx.getString(R.string.no_logs_filtered))
                                 } else {
                                     val body = filtered.joinToString("\n") { lineOf(it.second) }
-                                    val name = exportText(ctx, ctx.getString(R.string.log_export_prefix) + "-筛选", body)
+                                    val name = exportText(ctx, ctx.getString(R.string.log_export_prefix) + ctx.getString(R.string.log_export_filtered_suffix), body)
                                     vm.toast(
                                         if (name != null) ctx.getString(R.string.export_success_fmt, name)
                                         else ctx.getString(R.string.export_failed)
@@ -431,20 +458,20 @@ fun LogsTab(
                         count = filtered.size,
                         key = { filtered[it].first }
                     ) { i ->
-                        val (absIdx, entry) = filtered[i]
+                        val (_, entry) = filtered[i]
                         LogItemRow(
                             entry = entry,
-                            selected = absIdx in selected,
+                            selected = entry in selected,
                             onClick = {
                                 copyText(ctx, lineOf(entry))
                                 vm.toast(copiedMsg)
                             },
                             onLongClick = {
-                                if (absIdx in selected) {
-                                    selected = selected - absIdx
+                                if (entry in selected) {
+                                    selected = selected - entry
                                     vm.toast(unselectedMsg)
                                 } else {
-                                    selected = selected + absIdx
+                                    selected = selected + entry
                                     vm.toast(selectedMsg)
                                 }
                             }
@@ -591,7 +618,7 @@ private fun TextActionButton(
     val fg = (color ?: t.primary).let { if (enabled) it else it.copy(alpha = 0.4f) }
     Box(
         modifier = Modifier
-            .heightIn(min = 30.dp)
+            .heightIn(min = 36.dp)
             .pressScale(src)
             .clip(RoundedCornerShape(Dim.smallRadius))
             .miuixClickable(
@@ -628,7 +655,7 @@ private fun LogActionButton(
     val fg = if (danger) t.danger else t.text2
     Row(
         modifier = Modifier
-            .height(30.dp)
+            .height(36.dp)
             .pressScale(src)
             .clip(RoundedCornerShape(Dim.smallRadius))
             .background(t.badgeBg)
@@ -642,37 +669,76 @@ private fun LogActionButton(
     }
 }
 
-/** 类型分布刻度条：每条日志等宽一段、按级别着色，点段定位到对应日志 */
+/** 刻度条桶数：每段至少 3dp，超出则相邻日志聚合成桶 */
+private fun bucketCount(widthPx: Float, n: Int, minSegPx: Float): Int {
+    if (n <= 0) return 1
+    val maxBuckets = (widthPx / minSegPx).toInt().coerceAtLeast(1)
+    return minOf(n, maxBuckets)
+}
+
+/** 级别严重度：用于聚合桶着色（错误 > 警告 > 成功 > 命令） */
+private fun severity(l: LogLevel): Int = when (l) {
+    LogLevel.ERROR -> 3
+    LogLevel.WARN -> 2
+    LogLevel.OK -> 1
+    else -> 0
+}
+
+/**
+ * 类型分布刻度条：每条日志等宽一段按级别着色，点段定位到对应日志。
+ * 日志条数很多（段宽 < 3dp）时自动按桶聚合，桶内取最严重的级别着色，点击跳至该桶第一条日志。
+ */
 @Composable
 private fun LogTimelineBar(logs: List<LogEntry>, onJump: (Int) -> Unit) {
     val t = LocalTokens.current
     val jump by rememberUpdatedState(onJump)
+    val minSegPx = with(LocalDensity.current) { 3.dp.toPx() }
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
             .height(6.dp)
             .clip(RoundedCornerShape(3.dp))
             .background(t.surface2Stroke)
-            .pointerInput(logs) {
+            .pointerInput(logs, minSegPx) {
                 detectTapGestures { off ->
                     if (logs.isNotEmpty() && size.width > 0) {
-                        val i = (off.x / size.width * logs.size).toInt().coerceIn(0, logs.size - 1)
-                        jump(i)
+                        val buckets = bucketCount(size.width.toFloat(), logs.size, minSegPx)
+                        val b = (off.x / size.width * buckets).toInt().coerceIn(0, buckets - 1)
+                        val first = (b.toLong() * logs.size / buckets).toInt().coerceIn(0, logs.size - 1)
+                        jump(first)
                     }
                 }
             }
     ) {
         val n = logs.size
         if (n == 0) return@Canvas
-        val segW = size.width / n
+        val buckets = bucketCount(size.width, n, minSegPx)
+        val segW = size.width / buckets
         val gap = if (segW > 4.dp.toPx()) 2.dp.toPx() else 1f
         val w = (segW - gap).coerceAtLeast(1f)
-        logs.forEachIndexed { i, e ->
-            drawRect(
-                color = levelColor(e.level, t),
-                topLeft = Offset(i * segW + gap / 2f, 0f),
-                size = Size(w, size.height)
-            )
+        if (buckets >= n) {
+            logs.forEachIndexed { i, e ->
+                drawRect(
+                    color = levelColor(e.level, t),
+                    topLeft = Offset(i * segW + gap / 2f, 0f),
+                    size = Size(w, size.height)
+                )
+            }
+        } else {
+            for (b in 0 until buckets) {
+                val from = (b.toLong() * n / buckets).toInt()
+                val to = (((b + 1).toLong() * n) / buckets).toInt().coerceAtLeast(from + 1).coerceAtMost(n)
+                var worst: LogLevel = LogLevel.CMD
+                for (i in from until to) {
+                    val lv = displayLevel(logs[i].level)
+                    if (severity(lv) > severity(worst)) worst = lv
+                }
+                drawRect(
+                    color = levelColor(worst, t),
+                    topLeft = Offset(b * segW + gap / 2f, 0f),
+                    size = Size(w, size.height)
+                )
+            }
         }
     }
 }
@@ -777,15 +843,14 @@ private fun EmptyLogCard(text: String, actionText: String? = null, onAction: (()
     }
 }
 
-/** 历史状态徽章：成功绿 / 中止橙 / 失败·掉线红，文案原样展示 */
+/** 历史状态徽章：成功绿 / 中止橙 / 中止且回滚未完成·失败·掉线红；分类由 HistoryStore.resultKind 给出 */
 @Composable
 private fun HistoryBadge(result: String) {
     val t = LocalTokens.current
-    val ok = stringResource(R.string.hist_ok)
-    val (bg, fg) = when {
-        result == ok -> t.lvOkBg to t.lvOk
-        result.contains("失败") || result.contains("掉线") || result.contains("未完成") -> t.lvErrBg to t.lvErr
-        else -> t.lvWarnBg to t.lvWarn
+    val (bg, fg) = when (HistoryStore.resultKind(result)) {
+        HistoryResult.OK -> t.lvOkBg to t.lvOk
+        HistoryResult.FAILED, HistoryResult.DISCONNECTED, HistoryResult.ABORTED_INCOMPLETE -> t.lvErrBg to t.lvErr
+        HistoryResult.ABORTED, HistoryResult.BUSY -> t.lvWarnBg to t.lvWarn
     }
     Box(
         modifier = Modifier

@@ -204,6 +204,15 @@ fun SwitchTab(
                                     color = t.primary,
                                     compact = true
                                 )
+                            } else {
+                                // 未安装 Shizuku：给出下载引导（系统浏览器打开官方发布页），安装后回来授权即可
+                                GhostButton(
+                                    text = stringResource(R.string.get_shizuku),
+                                    iconVector = Lucide.ExternalLink,
+                                    onClick = { vm.openShizukuDownload() },
+                                    color = t.primary,
+                                    compact = true
+                                )
                             }
                             GhostButton(
                                 text = stringResource(R.string.copy_start_cmd),

@@ -21,6 +21,9 @@ data class HistoryEntry(
     val result: String
 )
 
+/** 切换历史结果分类（徽章配色依据，不再依赖对中文结果串做 contains 匹配） */
+enum class HistoryResult { OK, ABORTED, ABORTED_INCOMPLETE, FAILED, DISCONNECTED, BUSY }
+
 data class SlotUi(
     val slot: Int,
     val subId: Int = -1,

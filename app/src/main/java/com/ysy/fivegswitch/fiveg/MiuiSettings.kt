@@ -101,20 +101,21 @@ object MiuiSettings {
     /** 手动立即申请写权限（忽略 6 小时冷却，供设置页「重新申请写权限」使用） */
     fun grantNow(context: Context, backend: Backend?): String {
         if (canDirect(context)) {
+            val msg = context.getString(com.ysy.fivegswitch.R.string.write_perm_has)
             sp(context).edit()
                 .putLong(K_GRANT_AT, System.currentTimeMillis())
                 .putBoolean(K_GRANT_OK, true)
-                .putString(K_GRANT_MSG, "已有写权限")
+                .putString(K_GRANT_MSG, msg)
                 .apply()
-            return "已有写权限"
+            return msg
         }
         if (backend == null || !backend.ready()) {
-            return "Shizuku 未连接，无法自动授予写权限（请先授权 Shizuku）"
+            return context.getString(com.ysy.fivegswitch.R.string.write_perm_no_shizuku)
         }
         val r = backend.exec("pm grant ${context.packageName} $PERM")
         val ok = canDirect(context)
-        val msg = if (ok) "已授予 WRITE_SECURE_SETTINGS（之后本进程可直写）"
-        else "自授失败[${r.code}] ${oneLine(r.text())}"
+        val msg = if (ok) context.getString(com.ysy.fivegswitch.R.string.write_perm_granted)
+        else context.getString(com.ysy.fivegswitch.R.string.write_perm_grant_failed_fmt, r.code, oneLine(r.text()))
         sp(context).edit()
             .putLong(K_GRANT_AT, System.currentTimeMillis())
             .putBoolean(K_GRANT_OK, ok)
@@ -127,12 +128,14 @@ object MiuiSettings {
     fun ensureGrant(context: Context, backend: Backend?): String {
         if (canDirect(context)) {
             sp(context).edit().putBoolean(K_GRANT_OK, true).apply()
-            return "已有写权限"
+            return context.getString(com.ysy.fivegswitch.R.string.write_perm_has)
         }
         if (backend == null || !backend.ready()) return "无后端"
         val s = sp(context)
         val at = s.getLong(K_GRANT_AT, 0L)
-        if (at > 0 && System.currentTimeMillis() - at < GRANT_COOLDOWN_MS) return "6 小时内已尝试过，跳过"
+        if (at > 0 && System.currentTimeMillis() - at < GRANT_COOLDOWN_MS) {
+            return context.getString(com.ysy.fivegswitch.R.string.write_perm_cooldown_skip)
+        }
         return grantNow(context, backend)
     }
 

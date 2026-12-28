@@ -1,8 +1,6 @@
 package com.ysy.fivegswitch.ui
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +54,7 @@ import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Layers
 import com.composables.icons.lucide.MessageCircle
 import com.composables.icons.lucide.RefreshCw
+import com.composables.icons.lucide.RotateCcw
 import com.composables.icons.lucide.ShieldCheck
 import com.composables.icons.lucide.Tag
 import com.composables.icons.lucide.ToggleLeft
@@ -77,6 +76,9 @@ import java.net.HttpURLConnection
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** 写权限上次自授时间展示格式（按线程复用，避免每次重组新建 SimpleDateFormat） */
+private val GRANT_TIME_FMT = ThreadLocal.withInitial { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
 
 /** 当前安装包构建时间（yyyyMMdd），设置页页脚与关于页共用 */
 private fun buildTimeOf(ctx: Context): String = try {
@@ -123,6 +125,9 @@ fun SettingsTab(
     // 全局日志未开启时，点「问题反馈」先弹提示（写入步骤日志仅记录在全局日志中）
     var showFeedbackLogPrompt by remember { mutableStateOf(false) }
     BackHandler(enabled = showFeedbackLogPrompt) { showFeedbackLogPrompt = false }
+    // 恢复默认设置二次确认
+    var showResetConfirm by remember { mutableStateOf(false) }
+    BackHandler(enabled = showResetConfirm) { showResetConfirm = false }
     val launchFeedback: () -> Unit = {
         if (!feedbackPreparing) {
             feedbackPreparing = true
@@ -149,12 +154,12 @@ fun SettingsTab(
     // 页脚第二行按真实运行环境动态生成（不再写死 Shizuku v13 / Android 17）
     val footerLine2 = run {
         val sh = when {
-            state.shizukuVersion > 0 -> "Shizuku v${state.shizukuVersion}（已运行）"
-            state.shizukuInstalled -> "Shizuku 未运行"
-            else -> "Shizuku 未安装"
+            state.shizukuVersion > 0 -> stringResource(R.string.footer_sh_running_fmt, state.shizukuVersion)
+            state.shizukuInstalled -> stringResource(R.string.footer_sh_not_running)
+            else -> stringResource(R.string.footer_sh_not_installed)
         }
-        val writeMode = if (state.forceAllLayers) "全部写入层" else "AOSP 位图"
-        val align = if (state.alignMask) " + 对齐位图" else ""
+        val writeMode = stringResource(if (state.forceAllLayers) R.string.write_layer_all else R.string.write_layer_mask)
+        val align = if (state.alignMask) stringResource(R.string.align_suffix) else ""
         "$sh · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) · $writeMode$align"
     }
     val grantSummary = run {
@@ -162,7 +167,7 @@ fun SettingsTab(
             if (state.grantMsg.isNotBlank() && state.grantLastAt > 0) stringResource(R.string.write_perm_summary_direct_last, state.grantMsg)
             else stringResource(R.string.write_perm_summary_direct)
         } else if (state.grantLastAt > 0) {
-            val time = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(state.grantLastAt))
+            val time = GRANT_TIME_FMT.get()!!.format(Date(state.grantLastAt))
             val tail = if (state.grantCooldownRemainMs > 0) {
                 stringResource(
                     R.string.write_perm_cooldown_fmt,
@@ -330,11 +335,17 @@ fun SettingsTab(
                     desc = stringResource(R.string.inject_hint),
                     onToggle = {
                         vm.setInjectFail(it)
-                        vm.toast(if (it) "已开启模拟写入失败（下次写入触发一次）" else "已关闭模拟写入失败")
+                        vm.toast(ctx.getString(if (it) R.string.inject_fail_on_toast else R.string.inject_fail_off_toast))
                     }
                 )
                 val codes = listOf(255, 3, 4, 1, -1)
-                val codeDescs = listOf("shell 权限被拒绝", "回读不一致", "切换被占用 / 已中止", "参数错误", "未授权 / 服务断开")
+                val codeDescs = listOf(
+                    R.string.inject_code_desc_255,
+                    R.string.inject_code_desc_3,
+                    R.string.inject_code_desc_4,
+                    R.string.inject_code_desc_1,
+                    R.string.inject_code_desc_m1
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     codes.forEach { code ->
                         val sel = state.injectCode == code
@@ -342,13 +353,13 @@ fun SettingsTab(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(32.dp)
+                                .height(34.dp)
                                 .pressScale(src)
                                 .clip(RoundedCornerShape(Dim.smallRadius))
                                 .background(if (sel) t.tagBg else t.btnBg)
                                 .miuixClickable(radius = Dim.smallRadius, interactionSource = src) {
                                     vm.setInjectCode(code)
-                                    vm.toast("已选择错误码 $code")
+                                    vm.toast(ctx.getString(R.string.inject_code_selected_fmt, code))
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -366,7 +377,7 @@ fun SettingsTab(
                     stringResource(
                         R.string.inject_current,
                         state.injectCode,
-                        codeDescs[codes.indexOf(state.injectCode).coerceAtLeast(0)]
+                        stringResource(codeDescs[codes.indexOf(state.injectCode).coerceAtLeast(0)])
                     ),
                     color = t.tagFg,
                     style = AppText.caption
@@ -437,23 +448,7 @@ fun SettingsTab(
                 iconVector = Lucide.Sun,
                 onClick = {
                     // 打开系统「电池优化」列表页（不是应用详情页），返回后刷新状态以更新豁免文案
-                    var opened = false
-                    try {
-                        ctx.startActivity(
-                            android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                        opened = true
-                    } catch (_: Throwable) {
-                        try {
-                            ctx.startActivity(
-                                android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                                    .setData(android.net.Uri.fromParts("package", ctx.packageName, null))
-                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                            opened = true
-                        } catch (_: Throwable) {}
-                    }
+                    val opened = openBatteryOptimizationPage(ctx) || openAppDetailsPage(ctx)
                     if (opened) vm.toast(ctx.getString(R.string.opening_battery_settings_toast))
                     else vm.toastError(ctx.getString(R.string.open_settings_failed))
                 }
@@ -506,7 +501,11 @@ fun SettingsTab(
                                 is UpdateChecker.Result.NetworkError ->
                                     vm.toastError(ctx.getString(R.string.check_update_network_error, result.reason))
                                 is UpdateChecker.Result.HttpError ->
-                                    vm.toastError(ctx.getString(R.string.check_update_http_error, result.code))
+                                    if (result.code == 403 || result.code == 429) {
+                                        vm.toastError(ctx.getString(R.string.check_update_rate_limited))
+                                    } else {
+                                        vm.toastError(ctx.getString(R.string.check_update_http_error, result.code))
+                                    }
                                 is UpdateChecker.Result.ParseError ->
                                     vm.toastError(ctx.getString(R.string.check_update_parse_error))
                             }
@@ -533,6 +532,16 @@ fun SettingsTab(
                 summary = stringResource(R.string.set_about_summary),
                 iconVector = Lucide.Info,
                 onClick = onOpenAbout
+            )
+        }
+
+        // 恢复默认设置（二次确认后重置可选项；日志 / 历史 / 引导标记不受影响）
+        CardBox {
+            ArrowRow(
+                title = stringResource(R.string.reset_settings_title),
+                summary = stringResource(R.string.reset_settings_summary),
+                iconVector = Lucide.RotateCcw,
+                onClick = { showResetConfirm = true }
             )
         }
 
@@ -641,6 +650,25 @@ fun SettingsTab(
                     launchFeedback()
                 }
             )
+        }
+
+        // 恢复默认设置二次确认弹窗（独立 Dialog 窗口，覆盖底栏与滚动内容）
+        if (showResetConfirm) {
+            Dialog(
+                onDismissRequest = { showResetConfirm = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+            ) {
+                ConfirmDialog(
+                    title = stringResource(R.string.reset_settings_confirm_title),
+                    message = stringResource(R.string.reset_settings_confirm_text),
+                    confirmText = stringResource(R.string.reset_settings_confirm),
+                    onCancel = { showResetConfirm = false },
+                    onConfirm = {
+                        showResetConfirm = false
+                        vm.resetSettings()
+                    }
+                )
+            }
         }
 
         // 版本页脚
@@ -851,12 +879,13 @@ fun AboutScreen(
 @Composable
 fun PrivacyDialog(onClose: () -> Unit) {
     val t = LocalTokens.current
+    val privacyDesc = stringResource(R.string.privacy_title)
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(t.scrim)
             .tapSink(onClick = onClose)
-            .semantics { contentDescription = "网络隐私协议" },
+            .semantics { contentDescription = privacyDesc },
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -925,20 +954,10 @@ private fun tilePreview(state: UiState): TilePreview {
         return TilePreview(stringResource(R.string.tile_state_unknown), false)
     }
     val subtitle = when {
-        states.size == all.size && states.size == 2 && onList.size == 2 -> "卡 1 开 · 卡 2 开"
+        states.size == all.size && states.size == 2 && onList.size == 2 -> stringResource(R.string.tile_state_both_on)
         onList.size == 1 -> stringResource(if (onList[0].slot == 0) R.string.tile_state_s0_on else R.string.tile_state_s1_on)
         states.size < all.size -> stringResource(R.string.tile_state_unknown)
         else -> stringResource(R.string.tile_state_off)
     }
     return TilePreview(subtitle, onList.isNotEmpty())
-}
-
-/** 通过系统浏览器打开外部链接（仅「问题反馈」使用），失败返回 false */
-private fun openInBrowser(ctx: Context, url: String): Boolean = try {
-    ctx.startActivity(
-        Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    )
-    true
-} catch (_: Throwable) {
-    false
 }
