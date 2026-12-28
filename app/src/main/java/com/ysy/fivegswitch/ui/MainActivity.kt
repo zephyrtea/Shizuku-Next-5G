@@ -46,15 +46,15 @@ class MainActivity : ComponentActivity() {
         if (::vm.isInitialized) vm.onShizukuDead()
     }
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
-        // Shizuku 重启/重新到达：清掉 UserService 绑定失败冷却，再刷新状态（授权回调后还会再 warmup 一次）
+        // Shizuku 重启/重新到达：清掉 UserService 绑定失败冷却，再静默刷新状态（授权回调后还会再 warmup 一次）
         try { UserServiceClient.resetFailure() } catch (_: Throwable) {}
-        if (::vm.isInitialized) vm.refresh()
+        if (::vm.isInitialized) vm.refreshSilently()
     }
 
-    /** 磁贴操作完成后广播：App 开关页收到后刷新双卡实时 5G 状态，UI 同步更新 */
+    /** 磁贴操作完成后广播：App 开关页收到后静默刷新双卡实时 5G 状态，UI 同步更新 */
     private val tileRefreshReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (::vm.isInitialized) vm.refresh()
+            if (::vm.isInitialized) vm.refreshSilently()
         }
     }
 
@@ -179,10 +179,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // 每次回到前台重新套用「隐藏后台」（任务可能被系统重建）；并刷新状态（含通知权限、电池优化、写权限等）
+        // 每次回到前台重新套用「隐藏后台」（任务可能被系统重建）；并静默刷新状态（含通知权限、电池优化、写权限等），
+        // 不弹「正在刷新 / 刷新成功」提示、不写手动刷新日志（仅日志页「刷新」按钮等显式操作才有提示）
         applyHideBackground(hideBackgroundPref)
         ensureRadioWatcher()
-        if (::vm.isInitialized) vm.refresh()
+        if (::vm.isInitialized) vm.refreshSilently()
     }
 
     override fun onPause() {

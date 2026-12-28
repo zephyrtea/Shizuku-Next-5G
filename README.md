@@ -2,7 +2,7 @@
 
 **基于 Shizuku 的 Android 双卡 5G 独立开关** —— 免 root、无桌面图标、无通知，在面板或快捷设置磁贴里分别控制两张 SIM 卡的 5G。
 
-`Android 11+` · `Kotlin / Jetpack Compose` · `Shizuku` · `v1.8.1`
+`Android 11+` · `Kotlin / Jetpack Compose` · `Shizuku` · `v1.8.2`
 
 ---
 
@@ -121,10 +121,10 @@
 
 ### 2. 安装应用
 
-从 Releases 下载最新 APK（当前版本 `v1.8.1`）后直接安装，或使用 ADB：
+从 Releases 下载最新 APK（当前版本 `v1.8.2`）后直接安装，或使用 ADB：
 
 ```bash
-adb install -r Shizuku-Next-5G-v1.8.1-release.apk
+adb install -r Shizuku-Next-5G-v1.8.2-release.apk
 ```
 
 应用**没有桌面图标**，安装后不会在桌面生成入口，也不会显示通知。
@@ -222,6 +222,11 @@ keyPassword=你的key密码
 - 通过 `-assumenosideeffects` 移除 `android.util.Log` 调试调用（不改变任何功能行为）。
 - 应用内 10 个 PNG 图标（五档密度 × 应用图标 / 磁贴图标）无损转为 WebP：35,551 字节 → 14,032 字节（-60.5%），逐像素校验一致，APK 内已无 PNG。
 - 未做任何有功能风险的手工剔除：Compose / miuix / lucide 等 UI 框架、Datastore 偏好存储、Shizuku API / AIDL、baseline profile 等仍保留（详见 Release 说明）。
+
+### 回到应用自动刷新改为静默（v1.8.2）
+
+- 回到前台、磁贴操作回调、Shizuku 重新连接这三种自动刷新改用 `refreshSilently()`：状态照常回读并同步磁贴，但不再弹「正在刷新 / 刷新成功」提示，也不再写入手动刷新日志。
+- 日志页「刷新」按钮与新手引导「重新检测」保留原有三态提示与日志。
 
 ### 修复「按配置」磁贴关 5G 后再点开误开另一张卡（v1.8.1）
 
