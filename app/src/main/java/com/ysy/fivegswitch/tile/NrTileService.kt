@@ -185,14 +185,17 @@ class NrTileService : TileService() {
         // 1) 等待依赖就绪（不因「还没连上」判定失败；未授权不等待，直接给可操作提示）
         when (awaitBackendReady()) {
             ReadyState.NOT_CONNECTED -> {
+                LogBus.err("磁贴：Shizuku 未连接（等待 ${READY_TIMEOUT_MS}ms 仍无 binder），本次未执行")
                 HistoryStore.add("磁贴", "切换", "Shizuku 未连接·未执行")
                 return TileResult(getString(R.string.tile_err_not_connected), openPanel = true)
             }
             ReadyState.NOT_AUTHORIZED -> {
+                LogBus.warn("磁贴：Shizuku 未授权，本次未执行")
                 HistoryStore.add("磁贴", "切换", "Shizuku 未授权·未执行")
                 return TileResult(getString(R.string.tile_need_auth), openPanel = true)
             }
             ReadyState.TIMEOUT -> {
+                LogBus.err("磁贴：Shizuku 就绪等待超时（${READY_TIMEOUT_MS}ms），本次未执行")
                 HistoryStore.add("磁贴", "切换", "Shizuku 未就绪·等待超时未执行")
                 return TileResult(getString(R.string.tile_err_ready_timeout))
             }
@@ -207,10 +210,24 @@ class NrTileService : TileService() {
         val mode = try { Prefs.tileMode(ctx).first() } catch (_: Throwable) { Prefs.TILE_MODE_CONFIG }
         val forceAll = try { Prefs.forceAll(ctx).first() } catch (_: Throwable) { false }
 
-        // 3) 获取双卡实时 5G 状态（每次点击实时回读，不使用磁贴缓存）
-        val st = BothSlots.read(ctx, backend)
-        val present = listOfNotNull(st.s0, st.s1).filter { it.targetValid && it.subId > 0 }
+        // 3) 获取双卡实时 5G 状态（每次点击实时回读，不使用磁贴缓存）。
+        //    「按配置」模式必须所有可用卡状态都已知才决策：若某张卡瞬时读不到（state=-1），
+        //    旧逻辑只按其余卡判断，可能把「配置为关」的卡当成「配置全关→全开」而误开另一张卡。
+        //    读不到时先重试几次，仍未知则放弃本次切换（不写入），绝不猜测。
+        var st = BothSlots.read(ctx, backend)
+        var present = listOfNotNull(st.s0, st.s1).filter { it.targetValid && it.subId > 0 }
         if (present.isEmpty()) return TileResult(getString(R.string.tile_no_slot))
+        if (mode == Prefs.TILE_MODE_CONFIG) {
+            var attempt = 0
+            while (present.any { it.state !in 0..1 } && attempt < STATE_RETRY_TIMES) {
+                attempt++
+                LogBus.warn("磁贴：按配置读取状态有未知卡（${stateLine(present)}），重试第 $attempt 次")
+                delay(STATE_RETRY_MS)
+                st = BothSlots.read(ctx, backend)
+                present = listOfNotNull(st.s0, st.s1).filter { it.targetValid && it.subId > 0 }
+                if (present.isEmpty()) return TileResult(getString(R.string.tile_no_slot))
+            }
+        }
 
         // 首次 / 升级后以实际状态初始化「按配置」底表；磁贴自身绝不回写配置
         // （按配置模式关闭单卡后若把配置改成全关，再点开时会走「配置全关→全开」而误开原本关闭的另一张卡）
@@ -224,7 +241,7 @@ class NrTileService : TileService() {
         val action: String
         when (mode) {
             Prefs.TILE_MODE_MASTER -> {
-                if (present.any { it.state !in 0..1 }) return TileResult(getString(R.string.tile_state_unknown))
+                if (present.any { it.state !in 0..1 }) return unknownState(present)
                 enable = !present.all { it.state == 1 }
                 targets = present
                 action = if (enable) "全开" else "全关"
@@ -239,12 +256,14 @@ class NrTileService : TileService() {
                 action = if (enable) "开卡 ${slotIdx + 1}" else "关卡 ${slotIdx + 1}"
             }
             else -> {
-                val snaps = present.filter { it.state in 0..1 }
-                if (snaps.isEmpty()) return TileResult(getString(R.string.tile_state_unknown))
+                // 配置模式：任何可用卡状态未知都不决策（避免把未知卡当作「关」；上面的重试已用尽）
+                if (present.any { it.state !in 0..1 }) return unknownState(present)
+                val snaps = present
                 val onSnaps = snaps.filter { it.state == 1 }
+                LogBus.cmd("磁贴：按配置 读取[${stateLine(snaps)}] 配置[卡 1 ${if (cfg.getOrNull(0) != false) "开" else "关"} / 卡 2 ${if (cfg.getOrNull(1) != false) "开" else "关"}]")
                 when {
                     // 双卡均开启 → 执行双卡整体切换（总开关联动：全部关闭）
-                    snaps.all { it.state == 1 } -> {
+                    onSnaps.size == snaps.size -> {
                         enable = false; targets = snaps; action = "全关"
                     }
                     // 单卡开启 → 只操作已开启的那张卡，不影响另一张
@@ -253,7 +272,7 @@ class NrTileService : TileService() {
                         action = if (onSnaps[0].slot == 0) "关卡 1" else "关卡 2"
                     }
                     // 双卡均关闭 → 只开启 App 内配置为打开的卡（绝不重新打开手动关闭的卡）；
-                    // App 配置也全部为关时，按总开关联动规则全部开启
+                    // 仅当配置里所有可用卡都为「关」时，才按总开关联动规则全部开启
                     else -> {
                         enable = true
                         val wantOn = snaps.filter { cfg.getOrNull(it.slot) != false }
@@ -394,6 +413,15 @@ class NrTileService : TileService() {
         else -> "未知"
     }
 
+    private fun stateLine(snaps: List<FiveG.Snapshot>): String =
+        snaps.joinToString(" / ") { "卡 ${it.slot + 1} ${stateText(it.state)}" }.ifEmpty { "无可用卡" }
+
+    /** 有可用卡状态未知：记录日志并放弃本次切换（不猜测、不写入） */
+    private suspend fun unknownState(snaps: List<FiveG.Snapshot>): TileResult {
+        LogBus.warn("磁贴：可用卡状态未知（${stateLine(snaps)}），本次未执行")
+        return TileResult(getString(R.string.tile_state_unknown))
+    }
+
     /** 处理中状态：等待就绪 / 写入期间磁贴亮起并显示「处理中…」，不显示成「关闭」 */
     private fun renderBusy() {
         val tile = qsTile ?: return
@@ -510,6 +538,9 @@ class NrTileService : TileService() {
         private const val READY_TIMEOUT_MS = 6000L
         /** 就绪轮询间隔（ms）：等待条件为真实探测，间隔仅控制探测节奏 */
         private const val READY_POLL_MS = 250L
+        /** 「按配置」点击时某张卡状态瞬时未知的读取重试次数与间隔 */
+        private const val STATE_RETRY_TIMES = 2
+        private const val STATE_RETRY_MS = 350L
 
         fun requestSync(context: Context) {
             try {

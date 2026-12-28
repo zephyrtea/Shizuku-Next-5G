@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 开机完成后触发一次磁贴刷新：修复「重启后、首次展开快捷面板前磁贴显示旧状态」的不一致 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 用户点击「电池优化」时跳转系统电池优化 / 小米「电量详情」页 -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <!-- 自动授予后本进程可直接读写源头设置键 fiveg_user_enable -->
     <uses-permission
@@ -23,6 +25,8 @@
 
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- 小米系「电池优化」直达 powerkeeper 电量详情页 -->
+        <package android:name="com.miui.powerkeeper" />
     </queries>
 
     <application

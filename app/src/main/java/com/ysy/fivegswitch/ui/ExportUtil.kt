@@ -43,15 +43,102 @@ fun openAppDetailsPage(ctx: Context): Boolean = try {
     false
 }
 
-/** 打开系统「电池优化」列表页（不是应用详情页）；失败返回 false */
-fun openBatteryOptimizationPage(ctx: Context): Boolean = try {
+/** 是否小米系（MIUI / HyperOS）：按厂商与品牌判断，用于电池优化页的小米专属跳转 */
+private fun isMiui(): Boolean {
+    val m = android.os.Build.MANUFACTURER ?: ""
+    val b = android.os.Build.BRAND ?: ""
+    return m.equals("Xiaomi", ignoreCase = true) || m.equals("Redmi", ignoreCase = true) || m.equals("POCO", ignoreCase = true) ||
+        b.equals("Xiaomi", ignoreCase = true) || b.equals("Redmi", ignoreCase = true) || b.equals("POCO", ignoreCase = true)
+}
+
+/**
+ * 小米系回退（显式 powerkeeper 页全部不可用时）：走系统标准「请求忽略电池优化」Intent
+ * （`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` + `package:` URI），由系统按版本自行路由：
+ *   · HyperOS 4（Android 17）：`com.miui.securitycenter/.powercenter.legacypowerrank.PowerDetailActivity`
+ *     即「电量详情」页（应用耗电 + 省电策略：无限制 / 智能限制 / 10 分钟关闭 / 禁止后台运行）
+ *   · MIUI 14：`com.miui.powerkeeper/.ui.HiddenAppsConfigActivity`（需显式组件带包名 extra 才有数据，故不优先）
+ * 清单已声明 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 权限，可直接拉起。
+ */
+private fun openRequestIgnoreBattery(ctx: Context): Boolean = try {
     ctx.startActivity(
-        Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+            .setData(Uri.fromParts("package", ctx.packageName, null))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )
     true
 } catch (_: Throwable) {
     false
+}
+
+/**
+ * 小米系：显式启动 powerkeeper 的「电量详情 / 省电策略」页（应用名、耗电比例指向本应用）。
+ * 逐级尝试多个候选 Activity；任一步失败则继续下一步，全部失败返回 false 由调用方走原有逻辑。
+ */
+private fun openMiuiPowerDetail(ctx: Context): Boolean {
+    if (!isMiui()) return false
+    val pkg = ctx.packageName
+    val label = runCatching {
+        ctx.applicationInfo.loadLabel(ctx.packageManager).toString()
+    }.getOrDefault(pkg)
+    val comps = listOf(
+        "com.miui.powerkeeper.ui.AppDetailActivity",
+        "com.miui.powerkeeper.ui.HiddenAppsConfigActivity",
+        "com.miui.powerkeeper.ui.HiddenAppsContainerManagementActivity"
+    )
+    for (cls in comps) {
+        val ok = runCatching {
+            ctx.startActivity(Intent().apply {
+                setClassName("com.miui.powerkeeper", cls)
+                putExtra("extra_pkg_name", pkg)
+                putExtra("extra_pkgname", pkg)
+                putExtra("package_name", pkg)
+                putExtra("packageName", pkg)
+                putExtra("package_label", label)
+                putExtra("pkgName", pkg)
+                putExtra("title", label)
+                putExtra("drainType", "APP")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+        }.isSuccess
+        if (ok) return true
+    }
+    return false
+}
+
+/**
+ * 小米系（HyperOS 4 / Android 17 起 powerkeeper 已无 UI 页面）：回退到系统设置的本应用
+ * 「应用的电池使用情况（电量详情）」页（VIEW_ADVANCED_POWER_USAGE_DETAIL + package URI）。
+ */
+private fun openAdvancedPowerUsageDetail(ctx: Context): Boolean = try {
+    ctx.startActivity(
+        Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL")
+            .setData(Uri.fromParts("package", ctx.packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+    true
+} catch (_: Throwable) {
+    false
+}
+
+/** 打开系统「电池优化」页：小米系直达应用电量详情 / 省电策略页，其余品牌保持原系统电池优化列表；失败返回 false */
+fun openBatteryOptimizationPage(ctx: Context): Boolean {
+    if (isMiui()) {
+        // 显式 powerkeeper 页优先（MIUI 14 的 HiddenAppsConfigActivity 需要显式组件 + 包名 extra）；
+        // 全部不可用时（HyperOS 4 起）再走系统标准「请求忽略电池优化」Intent，由系统路由到
+        // 安全中心「电量详情」页（legacypowerrank.PowerDetailActivity）。
+        if (openMiuiPowerDetail(ctx)) return true
+        if (openRequestIgnoreBattery(ctx)) return true
+        if (openAdvancedPowerUsageDetail(ctx)) return true
+    }
+    return try {
+        ctx.startActivity(
+            Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        true
+    } catch (_: Throwable) {
+        false
+    }
 }
 
 fun copyText(ctx: Context, text: String) {
